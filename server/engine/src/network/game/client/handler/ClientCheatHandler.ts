@@ -356,8 +356,8 @@ export default class ClientCheatHandler extends ClientGameMessageHandler<ClientC
 
                 const count = Math.max(1, Math.min(tryParseInt(args[1], 1), 0x7fffffff));
                 player.invAdd(InvType.INV, obj, count);
-            } else if (cmd === 'giveother' && Environment.node.production) {
-                // custom
+            } else if (cmd === 'giveother') {
+                // custom (ArtScape: also on our local world, where only LOCAL_STAFF_USERS are staff; was production-only)
                 if (args.length < 2) {
                     // ::giveother <username> <item> (amount)
                     return false;
@@ -431,8 +431,8 @@ export default class ClientCheatHandler extends ClientGameMessageHandler<ClientC
             } else if (cmd === 'serverdrop') {
                 // testing reconnection behavior
                 player.terminate();
-            } else if (cmd === 'teleother' && Environment.node.production) {
-                // custom
+            } else if (cmd === 'teleother') {
+                // custom (ArtScape: also on our local world, where only LOCAL_STAFF_USERS are staff; was production-only)
                 if (args.length < 1) {
                     // ::teleother <username>
                     return false;
