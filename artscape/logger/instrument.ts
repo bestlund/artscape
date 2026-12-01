@@ -154,9 +154,14 @@ export function instrument<B extends object>(bot: B, sdk: StateSource, log: Agen
             }
         }
         data.success = success;
+        // SDK false positive (DEVLOG 2026-12-01): mineRock reports "rejected" when the bot already stands
+        // next to the rock, although the server mines and the ore arrives a few ticks later. Logged as the
+        // SDK answered, marked uncertain, and not counted toward a failure streak.
+        const uncertain = !success && name === 'mineRock' && r?.reason === 'rejected';
+        if (uncertain) data.uncertain = true;
         log.event('action', data);
 
-        streak = success ? 0 : streak + 1;
+        if (!uncertain) streak = success ? 0 : streak + 1;
         if (streak === streakLimit) {
             log.event('problem', { kind: 'failure_streak', count: streak, lastAction: name, message: data.message ?? (data.error as any)?.message ?? null });
         }

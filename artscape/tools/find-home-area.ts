@@ -1,3 +1,4 @@
+// @ts-nocheck -- one-off research tool (home area search, 20 Nov 2026); kept as it ran, not type-checked.
 // Find candidate home areas: a copper + tin mine with a furnace, an anvil and a
 // bank close by. Reads the engine's map files (server/content/maps/*.jm2) and
 // measures real walking distances with the SDK's pathfinder. Changes nothing.

@@ -233,6 +233,18 @@ export class MapView extends GameShell {
     constructor() {
         super();
 
+        // custom (ArtScape): /mapview?x=<world x>&z=<world z>&zoom=<1.5-16> opens the map on that tile,
+        // so the control room can show the home area. Without the params nothing changes.
+        const params = new URLSearchParams(window.location.search);
+        const x = Number(params.get('x')), z = Number(params.get('z')), zoom = Number(params.get('zoom'));
+        if (params.has('x') && params.has('z') && Number.isFinite(x) && Number.isFinite(z)) {
+            this.focusX = (x - this.mapOriginX) | 0;
+            this.focusZ = (this.mapOriginZ + this.mapHeight - z) | 0;
+        }
+        if (params.has('zoom') && Number.isFinite(zoom)) {
+            this.zoom = this.targetZoom = Math.max(1.5, Math.min(16, zoom));
+        }
+
         this.run();
     }
 

@@ -1,0 +1,13 @@
+{
+  "_about": "The control room (artscape/dashboard/). One tile per agent: the bot's own game client (its body) with a status bar from the live game state and the run logs. The 4th tile is the map, centred on the home area, with a live feed. The command prompt sends in-game commands through the overseer account (a staff account parked away from the village); every command is logged as a note (an intervention) in each active run. Local only: the server listens on 127.0.0.1.",
+  "port": 8899,
+  "engine": "http://localhost:8888",
+  "agents": [
+    { "name": "minera", "label": "Miner A", "role": "miner" },
+    { "name": "minerb", "label": "Miner B", "role": "miner" },
+    { "name": "smith", "label": "The Smith", "role": "smith" }
+  ],
+  "map": { "x": 2620, "z": 3112, "zoom": 8 },
+  "overseer": { "name": "overseer", "park": { "x": 3222, "z": 3218, "level": 0 } },
+  "feedSize": 80
+}

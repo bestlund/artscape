@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ArtScape Control Room</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="grid"></main>
+
+    <!-- the command prompt, styled like the game's chatbox; opens with the button or the ` key -->
+    <div id="cmd" hidden>
+        <div class="cmd-frame">
+            <div class="cmd-head">
+                <span class="cmd-title">Commands</span>
+                <span class="cmd-hint">sent as <b id="cmd-as">overseer</b> · logged as a note in every active run · <b>help</b> for the list · Esc closes</span>
+                <button class="rs-btn small" id="cmd-close" title="Close (Esc)">Close</button>
+            </div>
+            <div class="cmd-log" id="cmd-log"></div>
+            <form class="cmd-line" id="cmd-form" autocomplete="off">
+                <span class="cmd-prompt">Jacob:</span>
+                <input id="cmd-input" spellcheck="false" placeholder="::speed 200   ·   tp minera mine   ·   give smith coins 300">
+                <span class="cmd-star">*</span>
+            </form>
+        </div>
+    </div>
+
+    <template id="agent-tile">
+        <section class="tile agent">
+            <header class="bar">
+                <div class="row r1">
+                    <span class="orb" title=""></span>
+                    <button class="name" title="Click to show only this agent (click again to go back)"></button>
+                    <span class="who"></span>
+                    <span class="status"></span>
+                    <span class="grow"></span>
+                    <span class="cost" title="Model spend"></span>
+                    <span class="model"></span>
+                    <span class="day" title="Time left in the day"></span>
+                    <button class="rs-btn small interact" title="Let mouse clicks reach this game view (off: watch only)">Watch</button>
+                </div>
+                <div class="row r2">
+                    <span class="label">Task</span>
+                    <span class="task"></span>
+                    <div class="pbar task-bar"><div class="fill"></div><span class="txt"></span></div>
+                    <div class="pbar time-bar" title="Time used of the routine's limit (then the agent gets a new stop)"><div class="fill"></div><span class="txt"></span></div>
+                    <span class="grow"></span>
+                    <span class="where" title="Where the bot is (named area)"></span>
+                </div>
+            </header>
+            <div class="body">
+                <div class="view">
+                    <div class="screen">
+                        <iframe class="client" title="game client" allow="autoplay"></iframe>
+                        <div class="veil"></div>
+                        <div class="placeholder"><span></span></div>
+                    </div>
+                </div>
+                <aside class="side">
+                    <div class="panel stats">
+                        <div class="stat hp" title="Hitpoints"><img src="http://localhost:8888/img/skill/hitpoints.png" alt=""><span class="v"></span></div>
+                        <div class="stat mining" title="Mining level"><img src="http://localhost:8888/img/skill/mining.png" alt=""><span class="v"></span></div>
+                        <div class="stat smithing" title="Smithing level"><img src="http://localhost:8888/img/skill/smithing.png" alt=""><span class="v"></span></div>
+                        <div class="stat coins" title="Coins in the backpack"><img src="http://localhost:8888/sprite/item/995-1000.png" alt=""><span class="v"></span></div>
+                    </div>
+                    <div class="panel inv" title="Backpack (live)"></div>
+                    <div class="panel mind">
+                        <div class="ptitle">Mind <span class="mind-cp"></span></div>
+                        <div class="line intention"></div>
+                        <div class="line reason"></div>
+                        <div class="line outcome"></div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+    </template>
+
+    <template id="village-tile">
+        <section class="tile village">
+            <header class="bar">
+                <div class="row r1">
+                    <span class="orb idle" id="ov-orb" title="Overseer (command account)"></span>
+                    <span class="name static">Yanille</span>
+                    <span class="who">the village</span>
+                    <span class="grow"></span>
+                    <span class="model" id="runs"></span>
+                    <span class="day" id="spend" title="Model spend of the runs shown"></span>
+                    <button class="rs-btn small" id="cmd-open" title="Open the command prompt (` key)">Commands</button>
+                </div>
+                <div class="row r2">
+                    <span class="label">Feed</span>
+                    <span class="task" id="last-feed"></span>
+                </div>
+            </header>
+            <div class="body">
+                <div class="view map"><iframe id="map" title="map"></iframe><div class="veil"></div></div>
+                <aside class="side wide">
+                    <div class="panel feed" id="feed"></div>
+                </aside>
+            </div>
+        </section>
+    </template>
+
+    <script src="app.js"></script>
+</body>
+</html>

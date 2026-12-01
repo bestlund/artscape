@@ -20,7 +20,18 @@ The memory on/off comparison is the core experiment. It may be refined after ear
 
 ## Running locally
 
-Verified on this machine on 2026-10-21. It needed fixes (see `DEVLOG.md`): `BUILD_VERIFY=false` in `server/engine/.env`, and fixing each new bot's `bot.env` by hand (CRLF bug in `create-bot.ts`). Start commands are below. Paths in `sessions/2026-10-21.md` are from before the move and are out of date.
+Verified on this machine on 2026-10-21. It needed fixes (see `DEVLOG.md`): `BUILD_VERIFY=false` in `server/engine/.env`, and fixing each new bot's `bot.env` by hand (CRLF bug in `create-bot.ts`). Paths in `sessions/2026-10-21.md` are from before the move and are out of date.
+
+**Since 1 Dec 2026, one command starts everything** (check first that nothing runs: `curl localhost:8888/playerpositions`):
+
+```sh
+bun artscape/start.ts              # engine (restart loop), gateway, overseer, control room window; the bots run inside the window
+bun artscape/start.ts --headless   # the bots in headless clients instead
+bun artscape/agent.ts minera --brain=model --checkpoints=6   # then run an agent (another terminal)
+bun x tsc --noEmit -p artscape     # type check our code (the root tsconfig doesn't cover artscape/)
+```
+
+The control room (all agents at once, live stats, map, feed, in-game command prompt) is described in `artscape/dashboard/README.md`. The manual commands below still work.
 
 ## Project layout
 
@@ -42,7 +53,7 @@ bun install
 
 A fresh clone has no gitignored state. Copy it by hand from the old copy, with the engine stopped: `bots/*/bot.env`, `server/engine/.env`, and the saves and world data (`server/engine/db.sqlite*`, `server/engine/data/players/`, `server/engine/data/config/world.json`).
 
-Three processes, each in its own terminal:
+By hand: three processes, each in its own terminal:
 
 ```sh
 cd server/engine && bun run start

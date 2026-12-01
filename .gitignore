@@ -41,3 +41,9 @@ server/engine/data/market.sqlite*
 # ArtScape: local secrets (OpenRouter key etc.). The fork is public, so never commit these.
 API_KEYS.env
 *.env.local
+
+# ArtScape: process logs (append-only, local)
+server/engine/engine.log
+server/gateway/gateway.log
+server/webclient/*-client.log
+artscape/dashboard/server.log

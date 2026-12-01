@@ -62,7 +62,7 @@ export function systemPrompt(agent: string, role: Role, spots: Record<string, Sp
         '',
         `THE VILLAGE`,
         `Places (use these names with walkTo):`,
-        ...Object.keys(spots).map(s => `- ${s}: ${SPOT_FACTS[s] ?? spots[s].label}`),
+        ...Object.keys(spots).map(s => `- ${s}: ${SPOT_FACTS[s] ?? spots[s]?.label ?? s}`),
         `People:`,
         `- Miner A (minera): a miner.`,
         `- Miner B (minerb): a miner.`,

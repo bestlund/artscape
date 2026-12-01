@@ -58,7 +58,7 @@ function readKey(): string {
     if (fs.existsSync(file)) {
         for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
             const m = /^\s*OPENROUTER_API_KEY\s*=\s*(\S+)\s*$/.exec(line);
-            if (m) return m[1];
+            if (m?.[1]) return m[1];
         }
     }
     if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;

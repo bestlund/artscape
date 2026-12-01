@@ -208,6 +208,7 @@ export async function runAction(ctx: LoggedContext, call: ActionCall, spots: Rec
                     if (gained > 0) {
                         mined += gained;
                         failsInARow = 0;
+                        ctx.log.event('activity.progress', { routine: 'mine', done: Math.min(mined, amount), target: amount, unit: 'ore' });
                     } else if (r.reason !== 'inventory_full') {
                         failsInARow++;
                         lastFail = r.reason === 'loc_not_found' ? `no ${ore} rock with ore left nearby` : r.message;

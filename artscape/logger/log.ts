@@ -79,7 +79,7 @@ function worldSettings(): Record<string, unknown> {
     if (fs.existsSync(envFile)) {
         for (const line of fs.readFileSync(envFile, 'utf-8').split(/\r?\n/)) {
             const m = line.match(/^\s*(NODE_TICKRATE|NODE_XPRATE|GE_ENABLED|BUILD_LIVE_RELOAD)\s*=\s*(.*?)\s*$/);
-            if (m) env[m[1]] = m[2];
+            if (m?.[1]) env[m[1]] = m[2] ?? '';
         }
     }
     const bool = (v: string | undefined, dflt: boolean) => (v === undefined ? dflt : v.toLowerCase() === 'true');
@@ -152,7 +152,8 @@ export function openRun(idOrDir: string, runsDir = RUNS_DIR): RunInfo {
 export function latestRun(runsDir = RUNS_DIR): RunInfo | null {
     if (!fs.existsSync(runsDir)) return null;
     const ids = fs.readdirSync(runsDir).filter(d => fs.existsSync(path.join(runsDir, d, 'run.json'))).sort();
-    return ids.length ? openRun(ids[ids.length - 1], runsDir) : null;
+    const last = ids[ids.length - 1];
+    return last ? openRun(last, runsDir) : null;
 }
 
 /**

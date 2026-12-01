@@ -1,0 +1,7 @@
+{
+  // Type check for our own code: bunx tsc -p artscape
+  // (the repo's root tsconfig only covers sdk/ and server/gateway/)
+  "extends": "../tsconfig.json",
+  "include": ["**/*.ts"],
+  "exclude": ["dashboard/public/**"]
+}

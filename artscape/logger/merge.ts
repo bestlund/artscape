@@ -78,6 +78,25 @@ export function formatEvent(ev: LogEvent, areas: Area[]): string {
             return `${d.resolved ? 'OK again' : 'PROBLEM'} ${d.kind}: ${d.message ?? ''}`;
         case 'note':
             return `NOTE: ${d.text}`;
+        case 'checkpoint': {
+            const bp = Object.entries(d.backpack ?? {}).filter(([n]) => n !== 'Coins').map(([n, c]) => `${n} x${c}`).join(', ');
+            return `stop ${d.checkpoint} (${String(d.trigger).replace(/_/g, ' ')}) at ${d.where?.label ?? 'no named area'}: ${d.coins} coins, ${d.freeSlots} free slots${bp ? ` [${bp}]` : ''}, ${d.day?.minutesLeft} min left`;
+        }
+        case 'decision': {
+            const act = d.action ? `${d.action.name} ${JSON.stringify(d.action.args ?? {})}` : 'no action';
+            const beliefs = (d.beliefs ?? []).map((b: any) => `${b.belief} (${b.about}, ${b.source})`).join(' | ');
+            return `decides${d.attempt > 1 ? ` (retry)` : ''}: ${act}${d.valid ? '' : ` REFUSED: ${d.error}`} | intention: ${d.intention} | reason: ${d.reason}${d.desire ? ` | desire: ${d.desire}` : ''}${beliefs ? ` | beliefs: ${beliefs}` : ''}`;
+        }
+        case 'outcome':
+            return `${d.ok ? 'done' : 'FAILED'}: ${d.action?.name}${d.fallback ? ' (fallback)' : ''}: ${d.summary}`;
+        case 'model.call': {
+            const tok = d.tokens ? `${num(d.tokens.prompt)} in / ${num(d.tokens.completion)} out${d.tokens.reasoning ? ` (${num(d.tokens.reasoning)} thinking)` : ''}` : 'no tokens';
+            const cost = typeof d.costUsd === 'number' ? `$${d.costUsd.toFixed(5)}` : 'cost ?';
+            const err = d.error ? ` ERROR ${d.error}` : d.parseError ? ` UNREADABLE: ${d.parseError}` : '';
+            return `model ${d.model}${d.attempt > 1 ? ' (retry)' : ''}: ${tok}, ${cost}, ${(d.ms / 1000).toFixed(1)} s${d.provider ? `, via ${d.provider}` : ''}${err}`;
+        }
+        case 'activity.progress':
+            return `progress ${d.routine}: ${d.done}/${d.target}${d.unit ? ` ${d.unit}` : ''}`;
         default:
             return `${ev.type}: ${JSON.stringify(d)}`;
     }
