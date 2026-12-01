@@ -44,6 +44,8 @@ export interface LoggedRunOptions extends RunOptions {
     condition?: string;
     /** Note stored in run.json of a new run. */
     note?: string;
+    /** Language model of a new run (run.json `model`), if a model brain is used. */
+    model?: string | null;
     /** Snapshot interval in ms (default 10 s). */
     snapshotMs?: number;
 }
@@ -87,7 +89,7 @@ export async function runLogged(script: (ctx: LoggedContext) => Promise<any>, op
         const joinId = argValue('run');
         const run = joinId
             ? openRun(joinId)
-            : createRun({ condition: argValue('condition') ?? options.condition ?? 'dev', agents: [agent], note: options.note });
+            : createRun({ condition: argValue('condition') ?? options.condition ?? 'dev', agents: [agent], note: options.note, model: options.model ?? null });
         const areas = loadAreas(joinId ? path.join(run.dir, 'files', 'config', 'areas.json') : AREAS_FILE);
 
         log = new AgentLog(run, agent);

@@ -1,0 +1,9 @@
+{
+  "_about": "Language model settings for the model brain (artscape/agent/model-brain.ts). The model name is the OpenRouter id; change it here or per run with --model=<id>. Every model call logs these values. Free models are for building and testing only; experiment runs use one fixed paid model in both conditions. maxTokens includes a reasoning model's thinking. reasoningEffort ('low' | 'medium' | 'high' | null = the model's default) is passed to models that think. The key is read from API_KEYS.env (gitignored), never from this file.",
+  "model": "nvidia/nemotron-3.5-super-vl:free",
+  "temperature": 0.7,
+  "maxTokens": 4000,
+  "reasoningEffort": "low",
+  "timeoutSeconds": 120,
+  "retries": 2
+}
