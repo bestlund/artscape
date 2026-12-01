@@ -180,7 +180,7 @@ Bun.serve({
             return Response.json({
                 agents: agents.map(a => {
                     const env = readBotEnv(a.name);
-                    return { ...a, clientUrl: `${engine}/bot?bot=${a.name}&password=${encodeURIComponent(env.PASSWORD ?? '')}&minimal` };
+                    return { ...a, clientUrl: `${engine}/bot?bot=${a.name}&password=${encodeURIComponent(env.PASSWORD ?? '')}&minimal&mute` };
                 }),
                 mapUrl: `${engine}/mapview?x=${config.map.x}&z=${config.map.z}&zoom=${config.map.zoom}`,
                 spots: Object.keys(spots()),

@@ -148,6 +148,8 @@ export class Client extends GameShell {
     // (Environment.node.maxMessageLength) via bot.ejs. Defaults to the RS wire limit.
     static maxMessageLength: number = 80;
     static lowMem: boolean = false;
+    // custom (ArtScape): ?mute in the page URL turns off music and sounds (the control room mutes the bots this way).
+    static muted: boolean = (() => { try { return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('mute'); } catch { return false; } })();
 
     static cyclelogic1: number = 0;
     static cyclelogic2: number = 0;
@@ -3038,6 +3040,7 @@ export class Client extends GameShell {
     }
 
     saveMidi(data: Uint8Array, fading: boolean) {
+        if (Client.muted) return; // custom (ArtScape): ?mute
         playMidi(data, this.midiVolume, fading);
     }
 
@@ -5946,7 +5949,7 @@ export class Client extends GameShell {
                 this.nextMusicDelay = 0;
             }
 
-            if (this.nextMusicDelay === 0 && this.midiActive && !Client.lowMem) {
+            if (this.nextMusicDelay === 0 && this.midiActive && !Client.lowMem && !Client.muted) {
                 this.midiSong = this.nextMidiSong;
                 this.midiFading = true;
                 this.onDemand?.request(2, this.midiSong);
@@ -9621,7 +9624,7 @@ export class Client extends GameShell {
                 const loops: number = this.in.g1();
                 const delay: number = this.in.g2();
 
-                if (this.waveEnabled && !Client.lowMem && this.waveCount < 50) {
+                if (this.waveEnabled && !Client.lowMem && !Client.muted && this.waveCount < 50) {
                     this.waveIds[this.waveCount] = soundId;
                     this.waveLoops[this.waveCount] = loops;
                     this.waveDelay[this.waveCount] = delay + JagFX.delays[soundId];
@@ -9638,7 +9641,7 @@ export class Client extends GameShell {
                     songId = -1;
                 }
 
-                if (this.nextMidiSong != songId && this.midiActive && !Client.lowMem && this.nextMusicDelay === 0) {
+                if (this.nextMidiSong != songId && this.midiActive && !Client.lowMem && !Client.muted && this.nextMusicDelay === 0) {
                     this.midiSong = songId;
                     this.midiFading = true;
                     this.onDemand?.request(2, this.midiSong);
@@ -9654,7 +9657,7 @@ export class Client extends GameShell {
                 const jingleId: number = this.in.g2();
                 const delay: number = this.in.g2();
 
-                if (this.midiActive && !Client.lowMem) {
+                if (this.midiActive && !Client.lowMem && !Client.muted) {
                     this.midiSong = jingleId;
                     this.midiFading = false;
                     this.onDemand?.request(2, this.midiSong);

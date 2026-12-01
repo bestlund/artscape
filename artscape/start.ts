@@ -128,7 +128,7 @@ if (!noWindow) {
         fs.mkdirSync(profile, { recursive: true });
         Bun.spawn([exe, `--app=${url}`, `--user-data-dir=${profile}`, '--start-maximized',
             '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-            '--mute-audio', '--no-first-run', '--no-default-browser-check'], { stdio: ['ignore', 'ignore', 'ignore'] });
+            '--no-first-run', '--no-default-browser-check'], { stdio: ['ignore', 'ignore', 'ignore'] });
         say('start', 'Opened the control room window. Closing it logs the bots out (they run inside it).');
     }
 }
