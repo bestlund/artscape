@@ -189,6 +189,12 @@ async function sendCmd(text) {
     cmdLine('me', `<b>Jacob:</b> ${esc(text)}`);
     try {
         const r = await fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ArtScape': 'control-room' }, body: JSON.stringify({ text }) });
+        if (!r.ok) {
+            cmdLine('err', esc(r.status === 403
+                ? 'the server refused the command (403). This page is older than the server: reload it with F5.'
+                : `the server answered ${r.status} ${r.statusText}`));
+            return;
+        }
         const res = await r.json();
         for (const line of res.lines?.length ? res.lines : ['(no answer)']) cmdLine(res.ok ? 'ok' : 'err', esc(line));
     } catch (e) {
