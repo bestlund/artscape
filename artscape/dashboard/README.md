@@ -10,6 +10,13 @@ bun artscape/dashboard/server.ts   # only the control room server: http://localh
 
 `http://localhost:8899/?preview` shows the layout without logging the bots in (placeholders instead of game views).
 
+## Two tabs in one window
+
+- **Control room** (`#room`): the agents, below.
+- **My game** (`#game`): your own game client (`rs2.cgi`, log in as `jacob`). It loads the first time you open the tab.
+
+Both views stay loaded: switching only changes which one lies on top, so the bots keep running while you play and your game stays logged in while you watch. (Nothing is ever hidden with `display: none`, which Chrome may slow down; the "one agent large" view works the same way.)
+
 ## The tiles
 
 Each agent tile (Miner A, Miner B, the Smith):

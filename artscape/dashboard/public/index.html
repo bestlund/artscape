@@ -7,7 +7,17 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main id="grid"></main>
+    <!-- Two views in one window. Both stay loaded and are only stacked (never hidden), so the bots keep
+         running while you play, and your own game stays logged in while you watch the agents. -->
+    <nav id="tabs">
+        <button class="tab" data-view="room">Control room</button>
+        <button class="tab" data-view="game">My game</button>
+        <span class="tabs-hint" id="tabs-hint"></span>
+    </nav>
+    <div id="views">
+        <main id="grid" class="view-layer"></main>
+        <div id="game-view" class="view-layer"><iframe id="game-frame" title="my game client" allow="autoplay; fullscreen"></iframe></div>
+    </div>
 
     <!-- the command prompt, styled like the game's chatbox; opens with the button or the ` key -->
     <div id="cmd" hidden>

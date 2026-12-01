@@ -225,6 +225,30 @@ function setupCmd() {
     cmdLine('info', 'Type <b>help</b> for the shortcuts. Every command is logged as an intervention.');
 }
 
+// ---------- tabs: control room / my game ----------
+// The game view is your own client (rs2.cgi, log in as jacob). It loads the first time you open the tab
+// and then stays loaded; switching only changes which view lies on top, so nobody gets logged out.
+
+function showView(view) {
+    if (view !== 'game') view = 'room';
+    const frame = document.getElementById('game-frame');
+    if (view === 'game' && !frame.src) frame.src = `${ENGINE}/rs2.cgi`;
+    document.getElementById('grid').classList.toggle('front', view === 'room');
+    document.getElementById('game-view').classList.toggle('front', view === 'game');
+    for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b.dataset.view === view);
+    document.getElementById('tabs-hint').textContent = view === 'game'
+        ? 'the agents keep running in the Control room tab'
+        : 'Commands: button or ` key';
+    if (view === 'game') frame.focus();
+    if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
+}
+
+function setupTabs() {
+    for (const b of document.querySelectorAll('.tab')) b.addEventListener('click', () => showView(b.dataset.view));
+    window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
+    showView(location.hash.slice(1));
+}
+
 // ---------- start ----------
 
 async function main() {
@@ -240,6 +264,7 @@ async function main() {
     tiles.set('_village', v);
     grid.appendChild(v);
     setupCmd();
+    setupTabs();
 
     const connect = () => {
         const es = new EventSource('/api/stream');
