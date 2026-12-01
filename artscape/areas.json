@@ -1,7 +1,17 @@
 {
-  "_about": "Named areas for the logger (location events, snapshots). x and z are inclusive tile ranges, level is the floor (0 = ground). The first area that matches wins. Rough rectangles, a first guess around the spots we use now; the home area gets its own areas once Jacob picks it.",
+  "_about": "The village map in one file. 'areas': named rectangles for the logger (location events, snapshots) and for the agents' 'where am I'; x and z are inclusive tile ranges, level is the floor (0 = ground), the first area that matches wins. 'spots': the places an agent can walkTo (agents.md section 2), each a tile to stand on and the area it belongs to. Home area: Yanille (decided 20 Nov 2026). Rough rectangles, from the map files. The market and store spots come with the deals and the General Store.",
   "areas": {
+    "mine": { "label": "Yanille mine", "x": [2622, 2644], "z": [3130, 3156], "level": 0 },
+    "bank": { "label": "Yanille bank", "x": [2608, 2617], "z": [3088, 3097], "level": 0 },
+    "smithy": { "label": "Smith's house", "x": [2609, 2618], "z": [3076, 3085], "level": 0 },
+    "square": { "label": "Village square (spawn)", "x": [2598, 2607], "z": [3083, 3093], "level": 0 },
     "lumbridge_spawn": { "label": "Lumbridge spawn", "x": [3218, 3226], "z": [3214, 3226], "level": 0 },
     "lumbridge_trees": { "label": "Lumbridge trees", "x": [3180, 3200], "z": [3205, 3240], "level": 0 }
+  },
+  "spots": {
+    "mine": { "label": "Yanille mine: 4 copper and 7 tin rocks", "x": 2632, "z": 3144, "level": 0, "area": "mine" },
+    "bank": { "label": "Yanille bank, in front of the booths", "x": 2612, "z": 3092, "level": 0, "area": "bank" },
+    "furnace": { "label": "Furnace in the smith's house (use it from this east side)", "x": 2615, "z": 3080, "level": 0, "area": "smithy" },
+    "anvil": { "label": "Anvil in the smith's house", "x": 2615, "z": 3081, "level": 0, "area": "smithy" }
   }
 }

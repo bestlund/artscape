@@ -63,6 +63,11 @@ Each line is written and flushed to disk (fsync) before the code continues. If a
 | `activity.end` | A routine stops | `routine`, `area`, `seconds`, `items` (name → change, + gained / − lost), `xp` (skill → XP gained), `reason` (e.g. `backpack_full`, `failure_streak`, `error`), plus whatever the routine adds |
 | `problem` | 5 failed actions in a row (`failure_streak`), connection changes (`connection`), no game state (`no_state`) | `kind`, `message`, and `resolved: true` when it is over; `count`, `lastAction` for streaks; `state`, `attempt` for connections |
 | `note` | A manual note, e.g. "Jacob restarted the server" (an intervention, a possible confound) | `text` |
+| `checkpoint` | The agent loop stops to decide (`artscape/agent/loop.ts`). `data` is exactly the situation the brain gets | `checkpoint` (1, 2, 3, …), `trigger` (`start`, `backpack_full`, `routine_done`, `routine_failed`, `time_passed`), `agent`, `role`, `where` (`area`, `label`, `x`, `z`), `backpack` (name → count), `freeSlots`, `coins`, `bank` (as last seen today, `null` if not opened yet), `lastAction` (`action`, `ok`, `summary`), `day` (`minute`, `minutesLeft`) |
+| `decision` | The brain's answer at a checkpoint; a second one (`attempt: 2`) if the first action was invalid | `checkpoint`, `brain` (e.g. `scripted-miner`), `attempt`, `trigger`, `beliefs` (`about`, `belief`, `source`: `seen`, `told`, `remembered`, `guessed`), `desire`, `intention`, `reason`, `action` (`name`, `args`), `valid`, `error` (why the code refused it) |
+| `outcome` | What the chosen action did | `checkpoint`, `action`, `fallback` (true = both attempts were invalid, so the agent waited 1 minute), `ok`, `trigger` (of the next checkpoint), `summary` (the sentence the brain sees next time) |
+
+Each toolkit action also runs as one activity (`walkTo`, `bank`, `mine`, `wait`), so it has `activity.start` and `activity.end` with its duration, items and XP; the `bot.*` calls inside it are `action` events.
 
 Reserved, added when the features exist: `chat`, `trade`, `deal` (promised vs delivered), `model.call` (trigger, model, tokens, cost, duration, files), `memory.updated`, `reflection`, `rating`, `questionnaire`.
 
@@ -71,6 +76,8 @@ What isn't logged: `sdk.*` calls (state queries and low-level sends) and `bot.*`
 ## Named areas
 
 `artscape/areas.json`: `"name": { "label", "x": [min, max], "z": [min, max], "level" }`, inclusive tile ranges. The first matching area wins. Events use the name, `timeline.txt` uses the label.
+
+The same file has `spots`: the places an agent can `walkTo`, `"name": { "label", "x", "z", "level", "area" }`, a tile to stand on and the area that counts as being there. The agent reads them from the run's copy (`files/config/areas.json`), so a run keeps the map it started with.
 
 ## Code
 
