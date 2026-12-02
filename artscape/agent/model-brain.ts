@@ -10,7 +10,7 @@
 
 import type { AgentLog } from '../logger/log';
 import type { Belief, Brain, Decision, Situation } from './loop';
-import { chat, type ChatMessage, type ModelConfig } from './openrouter';
+import { chat, requestSettings, type ChatMessage, type ModelConfig } from './openrouter';
 import { situationText, systemPrompt, type TodayEntry } from './prompt';
 import type { Role } from './toolkit';
 import type { Spot } from './spots';
@@ -95,13 +95,14 @@ export function createModelBrain(log: AgentLog, cfg: ModelConfig, role: Role, sp
             const files = {
                 prompt: log.saveFile('prompt.json', JSON.stringify(messages, null, 2)),
                 answer: log.saveFile('answer.txt', r.text ?? ''),
+                ...(r.reasoning ? { thinking: log.saveFile('thinking.txt', r.reasoning) } : {}),
             };
             log.event('model.call', {
                 purpose: 'decision', checkpoint: s.checkpoint, attempt, trigger: s.trigger,
                 model: cfg.model, modelUsed: r.modelUsed, provider: r.provider, generationId: r.generationId,
-                settings: { temperature: cfg.temperature, maxTokens: cfg.maxTokens, reasoningEffort: cfg.reasoningEffort },
+                settings: requestSettings(cfg, true),
                 ok: r.ok, status: r.status, httpAttempts: r.attempts, ms: r.ms, finishReason: r.finishReason,
-                tokens: r.tokens, costUsd: r.costUsd, error: r.error,
+                tokens: r.tokens, costUsd: r.costUsd, error: r.error, thinkingChars: r.reasoning.length,
                 parseError: parsed.error, formatProblems: parsed.problems,
                 totals: { calls, tokens: totalTokens, costUsd: Math.round(totalCost * 1e6) / 1e6 },
                 files,

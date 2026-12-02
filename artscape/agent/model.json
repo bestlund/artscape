@@ -1,9 +1,16 @@
 {
-  "_about": "Language model settings for the model brain (artscape/agent/model-brain.ts). The model name is the OpenRouter id; change it here or per run with --model=<id>. Every model call logs these values. Free models are for building and testing only; experiment runs use one fixed paid model in both conditions. maxTokens includes a reasoning model's thinking. reasoningEffort ('low' | 'medium' | 'high' | null = the model's default) is passed to models that think. The key is read from API_KEYS.env (gitignored), never from this file.",
+  "_about": "Language model settings for the model brain (artscape/agent/model-brain.ts). The model name is the OpenRouter id; change it here or per run with --model=<id>. Every model call logs these values. Free models are for building and testing only; experiment runs use one fixed paid model in both conditions. maxTokens includes a reasoning model's thinking. The key is read from API_KEYS.env (gitignored), never from this file. Spending limit: runs/budget.json (see budget.ts).",
   "model": "deepseek/deepseek-v4.1-flash-1017",
   "temperature": 0.7,
   "maxTokens": 4000,
-  "reasoningEffort": "low",
   "timeoutSeconds": 120,
-  "retries": 2
+  "retries": 2,
+  "_reasoning": "Thinking settings per model id ('default' for the rest): {\"effort\": \"low\"}, {\"maxTokens\": 1000} (a thinking budget) or {\"enabled\": false}. See docs/reports/models.md for what each setting did.",
+  "reasoning": {
+    "default": { "effort": "low" }
+  },
+  "_providers": "Provider pin per model id: which OpenRouter provider endpoint serves it ('only'), with no fallback to another provider, so a run never switches setup mid-way. Without a pin OpenRouter picks a provider per call. List and compare them with: bun artscape/tools/providers.ts <model id>. Why this one: docs/reports/models.md.",
+  "providers": {
+    "deepseek/deepseek-v4.1-flash-1017": { "only": ["deepinfra/fp8"], "allowFallbacks": false }
+  }
 }

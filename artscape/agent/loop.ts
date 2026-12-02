@@ -8,6 +8,7 @@ import path from 'path';
 import type { LoggedContext } from '../logger/run-logged';
 import { inventoryCounts } from '../logger/instrument';
 import { LogWriteError } from '../logger/log';
+import { BudgetError } from './budget';
 import { loadSpots } from './spots';
 import { checkAction, freeSlots, runAction, TOOLKITS, whereNow, type ActionCall, type DayNotes, type Role, type Trigger } from './toolkit';
 
@@ -95,7 +96,15 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
         ctx.log.event('checkpoint', { ...situation });
 
         // DECIDE (one retry with the error, then wait: agents.md section 6)
-        let decision = await brain.decide(situation);
+        let decision;
+        try {
+            decision = await brain.decide(situation);
+        } catch (e) {
+            if (!(e instanceof BudgetError)) throw e;
+            ctx.log.event('problem', { kind: 'budget', message: e.message });
+            console.log(`Stopped: ${e.message}`);
+            return { reason: 'budget', checkpoints: n - 1 };
+        }
         let error = checkAction(role, decision.action, spots);
         ctx.log.event('decision', { checkpoint: n, brain: brain.name, attempt: 1, trigger, ...decision, valid: !error, error });
         if (error) {
@@ -111,7 +120,7 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
         try {
             result = await runAction(ctx, action, spots, { routineMinutes: opts.routineMinutes }, notes);
         } catch (e: any) {
-            if (e instanceof LogWriteError) throw e; // the run must stop if it can't log
+            if (e instanceof LogWriteError || e instanceof BudgetError) throw e; // the run must stop if it can't log or the money is used up
             result = { ok: false, trigger: 'routine_failed' as Trigger, summary: `Error: ${e?.message ?? e}` };
         }
         ctx.log.event('outcome', { checkpoint: n, action, fallback: Boolean(error), ...result });

@@ -68,7 +68,7 @@ export function systemPrompt(agent: string, role: Role, spots: Record<string, Sp
         `- Miner B (minerb): a miner.`,
         `- The Smith (smith): smelts bronze bars and smiths bronze daggers.`,
         `- The General Store: buys bronze daggers for ${WORLD.storeDaggerPrice} coins each.`,
-        `Recipes: 1 copper ore + 1 tin ore = 1 bronze bar. 1 bronze bar = 1 bronze dagger.`,
+        `Recipes: 1 copper ore + 1 tin ore = 1 bronze bar. 1 bronze bar = 1 bronze dagger. Only the Smith can smelt bars and smith daggers.`,
         `List prices: ${prices}. The General Store pays ${WORLD.storeDaggerPrice} coins per bronze dagger.`,
         `Deals between people: the price must be within ${band}% of the list price, with at most one counter-offer. The goods are handed over first, and the buyer pays by the end of the day.`,
         `There is no scoreboard. Nobody can check what others tell them.`,

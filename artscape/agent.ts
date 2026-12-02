@@ -37,7 +37,7 @@ if (brainName === 'scripted' && role !== 'miner') {
     console.error(`No scripted brain for the ${role} yet.`);
     process.exit(1);
 }
-const modelCfg = brainName === 'model' ? loadModelConfig(undefined, arg('model', '')) : null;
+const modelCfg = brainName === 'model' ? loadModelConfig(undefined, { modelId: arg('model', '') }) : null;
 
 const checkpoints = Number(arg('checkpoints', '6'));
 const dayMinutes = Number(arg('day-minutes', '20'));
