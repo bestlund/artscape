@@ -14,7 +14,7 @@
 //    waits for all of them, then closes the day's deals, runs the rating step (both
 //    conditions) and the reflection (memory on only).
 // 5. Stops after the last day or when an agent reaches the target, then the Mini-IPIP again,
-//    and builds the timeline (logger/merge.ts).
+//    the post-run interview (trust, lies, why), and builds the timeline (logger/merge.ts).
 //
 // Needs the engine, the gateway, the control room server (bun artscape/dashboard/server.ts,
 // for the overseer) and every agent's game client. Everything is logged; the controller's
@@ -26,7 +26,7 @@ import { AgentLog, createRun, REPO_ROOT } from './logger/log';
 import { loadModelConfig } from './agent/openrouter';
 import { loadSpots } from './agent/spots';
 import { closeDay, foldDeals, readDealEvents } from './agent/village';
-import { questionnaireStep, ratingStep, reflectionStep, type StepContext } from './agent/day-end';
+import { interviewStep, questionnaireStep, ratingStep, reflectionStep, type StepContext } from './agent/day-end';
 import { WORLD } from './agent/prompt';
 import { BudgetError, spent } from './agent/budget';
 import { readKey } from './agent/openrouter';
@@ -219,7 +219,8 @@ try {
         await forEachAgent('questionnaire', async (a, log) => {
             const c = stepCtx(a, log);
             if (memoryOn) c.prompt = { ...c.prompt, memory: (await import('./agent/day-end')).readMemory(run.dir, a) };
-            return questionnaireStep(c, 'end', lastDay);
+            await questionnaireStep(c, 'end', lastDay);
+            await interviewStep(c, lastDay);
         });
     }
 } catch (e: any) {
