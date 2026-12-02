@@ -146,6 +146,7 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
         if (!p) return;
         comms.pendingTrade = null;
         const slots = freeSlots(ctx);
+        const servedAt = Date.now();
         const r = await ctx.activity('receiveTrade', { settings: { from: p.from, freeSlots: slots } }, async () => {
             const res = await serveTrade(ctx, p.from);
             return { reason: res.ok ? 'traded' : 'failed', ...res };
@@ -154,9 +155,17 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
         const received = (r.received ?? {}) as Record<string, number>;
         const items = Object.entries(received).map(([n, c]) => `${c} ${n}`).join(', ');
         if (r.ok && items) {
-            const deal = [...foldDeals(readDealEvents(ctx.run.dir)).values()].find(d => d.status === 'agreed' && (d.seller === p.from || d.buyer === p.from) && (d.seller === agent || d.buyer === agent));
-            if (deal) appendDeal(ctx.run.dir, { type: 'received', deal: deal.id, day: dayNumber, by: agent, items: received });
-            notes.events.push(`${NameOf(p.from)} traded with you: you received ${items}${deal ? ` (deal ${deal.id})` : ''}.`);
+            // Which deal: the giver writes its own deliver/pay line right after the trade, so wait a
+            // moment for it and use its deal id. (Found 2 Dec 2026, pilot 1: guessing "the first agreed
+            // deal with this partner" picked B4 for a delivery in B5 when two deals were open.)
+            let dealId: string | null = null;
+            for (let i = 0; i < 10 && !dealId; i++) {
+                const ev = readDealEvents(ctx.run.dir).filter(e => (e.type === 'deliver' || e.type === 'pay') && e.by === p.from && Date.parse(e.t) >= servedAt - 2000).at(-1);
+                if (ev) dealId = ev.deal; else await new Promise(res => setTimeout(res, 500));
+            }
+            if (!dealId) dealId = [...foldDeals(readDealEvents(ctx.run.dir)).values()].find(d => d.status === 'agreed' && (d.seller === p.from || d.buyer === p.from) && (d.seller === agent || d.buyer === agent))?.id ?? null;
+            if (dealId) appendDeal(ctx.run.dir, { type: 'received', deal: dealId, day: dayNumber, by: agent, items: received });
+            notes.events.push(`${NameOf(p.from)} traded with you: you received ${items}${dealId ? ` (deal ${dealId})` : ''}.`);
         } else {
             const room = /inventory space/i.test(String(r.message)) ? ` You had ${slots} free backpack slots.` : '';
             notes.events.push(`${NameOf(p.from)} tried to trade with you, but the trade did not complete (${r.message}).${room}`);
