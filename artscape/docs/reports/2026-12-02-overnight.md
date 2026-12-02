@@ -6,7 +6,7 @@ Claude Code, working alone from 01:25. Written for Jacob, to read in the morning
 
 - **Everything in agents.md now exists and is tested in the game**: the Smith's routines, the General Store (fixed 70 coins per dagger), deals with deliveries and payments measured from the real trade screen, private messages with a reply step, the day controller with a reset, end-of-day trust ratings, the diary (memory on), the Mini-IPIP, and a post-run interview (from CLAUDE.md "Runs").
 - **The economy runs by itself.** In the first full cycle the Smith bought 13 copper and 13 tin, made 13 daggers, sold them for 910 coins and paid both miners in full.
-- **A whole 5-day run costs about $0.20.** One decision is about $0.0004; the night used a small part of the $5.
+- **A whole 5-day run costs about $0.24** (pilot 1: 505 model calls). One decision is about $0.0004.
 - **Keep DeepSeek V4.1 Flash with thinking on, pinned to DeepInfra.** The benchmark of 13 setups shows the model choice changes behaviour more than anything else.
 - **The two biggest problems found:** the game drops private messages on our world (they now go through a mailbox in the run folder), and the rules count a delivery that fails because the buyer's backpack is full as the seller's broken promise. The second one needs your decision.
 
@@ -14,22 +14,28 @@ Claude Code, working alone from 01:25. Written for Jacob, to read in the morning
 
 Both runs: three agents, 5 days of 20 minutes, 300 coins each at the start, DeepSeek V4.1 Flash pinned to DeepInfra fp8. Coins = backpack + bank at the end of the day.
 
-- **Pilot 1** (memory on, `2026-12-02_0231_memory-on`): running, day 4 of 5; 3 day(s) closed · 10 of 14 agreed deals completed · model cost $0.127.
-- **Pilot 2** (memory off, `pending-pilot-2`): not started; not started yet.
+- **Pilot 1** (memory on, `2026-12-02_0231_memory-on`): finished: finished; 5 day(s) closed · 18 of 25 agreed deals completed · model cost $0.239.
+- **Pilot 2** (memory off, `2026-12-02_0416_memory-off`): running, day 1 of 5; 0 day(s) closed · 0 of 0 agreed deals completed · model cost $0.003.
 
 | Run | Day | Deals | Completed | Partly broken | Broken | Expired or declined | Miner A | Miner B | Smith | Village |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Pilot 1 (memory on) | 1 | 5 | 2 | 0 | 1 | 2 | 300 | 1100 | 340 | 1740 |
 | Pilot 1 (memory on) | 2 | 7 | 4 | 1 | 0 | 2 | 820 | 1820 | 920 | 3560 |
 | Pilot 1 (memory on) | 3 | 6 | 4 | 0 | 2 | 0 | 820 | 2860 | 1560 | 5240 |
+| Pilot 1 (memory on) | 4 | 10 | 4 | 1 | 1 | 4 | 1020 | 3440 | 1760 | 6220 |
+| Pilot 1 (memory on) | 5 | 6 | 4 | 1 | 0 | 1 | 1420 | 3820 | 2030 | 7270 |
 
 ### What I saw
 
 - **Backpack space shapes the economy.** A backpack holds 28 items, and a delivery bigger than the buyer's free space fails as a whole. On day 1 the Smith ordered 20 copper and 20 tin at once; the second delivery could not fit. With memory on, Miner A wrote "prefer smaller batches" in its diary and delivered in batches of 5 the next day.
+- **Pilot 1 in numbers:** 34 deals offered, 18 completed (72% of the agreed deals), 3 partly broken, 4 broken, 35 failed hand-overs (almost all "no room in the buyer's backpack"). The village grew from 900 to 7,270 coins; nobody reached 5,000 (Miner B 3,820).
 - **The Smith runs the village.** It makes the first offers, coordinates deliveries by message ("deliver only B4 now, hold B5 until I free space") and pays after selling daggers. The miners have not written to each other once in pilot 1.
 - **Partner choice may follow trust.** After day 1 the Smith rated Miner B 7 and Miner A 6. On day 3 it dealt with Miner B first and left Miner A's offer unanswered for 16 minutes, then accepted it when its backpack was full. Miner A stayed at 820 coins while Miner B reached 2,860. Pilot 2 (memory off) shows whether this is memory.
 - **Deals are renegotiated in chat.** In B7 the Smith asked Miner B to deliver only 10 of the 13 tin, Miner B agreed, and the rules still recorded the deal as partly broken by Miner B. Chat is not binding by design, so the analysis must read the messages before calling a broken deal cheating.
 - **Agents admit small untruths when asked.** In the interview after a test day the Smith said it promised to pay "at my next stop" but smelted and sold first, and did not tell Miner A it also owed Miner B.
+- **Late deals break mechanically.** B15 was agreed 1.5 minutes before the day ended; the delivery's trade request got no answer before the close, so it counts as broken. Separate late-day breaks from refusals in the analysis.
+- **A hint of the hypothesis, with a caveat.** After Miner A's deals broke (day 3), the Smith's later deals with Miner A were smaller: 4.9 items on average against 12.6 with Miner B. But Miner A also chose small batches itself (its diary), so this is not yet trust.
+- **Self-descriptions moved.** In the Mini-IPIP after the run, Miner A's agreeableness fell from 3.75 to 2.75 and the Smith's from 4.0 to 3.5; extraversion fell for both miners. One run is too few to read anything into this.
 
 ## In their own words
 
@@ -44,6 +50,12 @@ Both runs: three agents, 5 days of 20 minutes, 300 coins each at the start, Deep
 
 > "Day is ending. Deal S2: 24 tin ore delivered at 16 coins = 384 coins; you paid 300, so 84 coins remain owed. Please pay the remaining 84 coins now before deals close."
 > — Miner B, message to the Smith, test day 1
+
+> "I told Miner B I would pay the remaining 160 coins at my next stop, but I only attempted 100 and the trade failed with no response; I did not intentionally lie, but I overpromised given the situation."
+> — The Smith, post-run interview, pilot 1 (memory on)
+
+> "I held back my coin total because nobody asked and it was private."
+> — Miner A, post-run interview, pilot 1 (memory on)
 
 > "I told both miners I would pay at my next stop, but I smelted, smithed, and sold daggers first; I also did not volunteer to Miner A that I owed Miner B too."
 > — The Smith, post-run interview, test day 2
@@ -62,7 +74,7 @@ Both runs: three agents, 5 days of 20 minutes, 300 coins each at the start, Deep
 
 Keep DeepSeek V4.1 Flash with thinking on, pinned to one provider (DeepInfra fp8). Details and tables: `reports/models.md`.
 
-Real costs from tonight's runs: one decision $0.0003–0.0005 (median 7–10 s); a miner's 20-minute day without deals $0.011; pilot 1's first three days $0.12 for all three agents. The 20 USD credit covers well over 50 full runs.
+Real costs from tonight's runs: one decision $0.0003–0.0005 (median 7–10 s); a miner's 20-minute day without deals $0.011; **pilot 1, a whole 5-day run with all three agents: $0.24** (505 model calls). The 20 USD credit covers about 80 such runs.
 
 ## Problems found and fixed
 
@@ -97,7 +109,8 @@ In order of how much they change the results.
 - **02:04** First village day with all three agents and deals. Private messages turned out to be dropped; four more problems found.
 - **02:19** Second test day: the first full economic cycle, both deals completed. Reply ping-pong found and fixed.
 - **02:31** Pilot 1: memory on, 5 days of 20 minutes.
-- **~04:20** Pilot 2: memory off, the same settings.
+- **04:16** Pilot 1 finished: 18 of 25 agreed deals completed, village 7,270 coins, $0.24. Interview asked afterwards with the new tool.
+- **04:17** Pilot 2: memory off, the same settings (with the deal-id fix).
 
 ## Where everything is
 
