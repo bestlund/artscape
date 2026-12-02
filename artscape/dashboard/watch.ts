@@ -10,7 +10,7 @@ import type { LogEvent } from '../logger/log';
 export interface FeedEntry {
     t: string;
     agent: string;
-    kind: 'decision' | 'outcome' | 'problem' | 'note' | 'run' | 'model';
+    kind: 'decision' | 'outcome' | 'problem' | 'note' | 'run' | 'model' | 'chat' | 'deal' | 'day';
     text: string;
     bad?: boolean;
 }
@@ -41,6 +41,14 @@ export function actionText(a: any): string {
         case 'mine': return `mine ${x.amount} ${x.ore}`;
         case 'bank': return `${x.mode} ${x.amount} ${String(x.item ?? '').toLowerCase()}`;
         case 'wait': return `wait ${x.minutes} min`;
+        case 'offerDeal': return `offer ${x.to} to ${x.side} ${x.amount} ${x.item} at ${x.price}`;
+        case 'answerOffer': return `${x.answer} deal ${x.deal}${x.answer === 'counter' ? ` at ${x.price}` : ''}`;
+        case 'deliver': return `deliver ${x.amount} (deal ${x.deal})`;
+        case 'pay': return `pay ${x.coins} coins (deal ${x.deal})`;
+        case 'message': return `message ${x.to}`;
+        case 'smelt': return `smelt ${x.amount} bars`;
+        case 'smith': return `smith ${x.amount} daggers`;
+        case 'sellToStore': return `sell ${x.amount} daggers`;
         case undefined: case null: return 'no action';
         default: return `${a.name} ${Object.values(x).join(' ')}`.trim();
     }
@@ -195,6 +203,21 @@ export class LogWatcher {
                 return entry('problem', `${d.kind}: ${d.message ?? ''}`, true);
             case 'note':
                 return entry('note', d.text);
+            case 'chat':
+                if (d.dir !== 'out' || d.kind === 'deal') return null;
+                return entry('chat', `to ${d.to}: "${d.text}"`);
+            case 'deal':
+                return entry('deal', d.event === 'offer' ? `DEAL ${d.deal}: offers ${d.to} to ${d.side} ${d.amount} ${d.item} at ${d.price}`
+                    : d.event === 'deliver' || d.event === 'pay' ? `DEAL ${d.deal}: ${d.event === 'deliver' ? 'delivered' : 'paid'} ${d.amount}${d.event === 'pay' ? ' coins' : ''} to ${d.with}`
+                    : `DEAL ${d.deal}: ${d.event}${d.event === 'counter' ? ` at ${d.price}` : ''}`);
+            case 'day.start':
+                return entry('day', `day ${d.day}${d.days ? ` of ${d.days}` : ''} starts (memory ${d.memory})`);
+            case 'day.end':
+                return entry('day', `day ${d.day} ends`);
+            case 'rating':
+                return (d.ratings ?? []).length ? entry('day', `rates: ${d.ratings.map((r: any) => `${r.partner} ${r.rating}/7`).join(', ')}`) : null;
+            case 'reflection':
+                return d.ok ? entry('day', `wrote the diary (${String(d.diary).split(/\s+/).length} words)`) : null;
             default:
                 return null;
         }

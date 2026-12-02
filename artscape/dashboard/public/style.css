@@ -321,6 +321,9 @@ body { display: flex; flex-direction: column; }
 .feed .e.bad .x { color: var(--rs-red); }
 .feed .e.note .x { color: var(--rs-cyan); }
 .feed .e.outcome .x { color: #c8c8c8; }
+.feed .e.chat .x { color: var(--rs-yellow, #ffff00); }
+.feed .e.deal .x { color: #ff9040; }
+.feed .e.day .x { color: var(--rs-cyan); }
 .feed .empty { color: var(--rs-grey); }
 
 .c-minera { color: var(--agent-minera); }
