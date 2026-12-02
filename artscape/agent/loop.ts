@@ -16,7 +16,7 @@ import { BudgetError } from './budget';
 import { Comms, type Message } from './comms';
 import { loadSpots } from './spots';
 import { checkAction, freeSlots, runAction, TOOLKITS, whereNow, type ActionCall, type ActionEnv, type DayNotes, type Role, type Trigger } from './toolkit';
-import { serveTrade } from './trade';
+import { clearDialog, serveTrade } from './trade';
 import { appendDeal, dealLine, foldDeals, incomingFor, lackedRoom, nameOf, NameOf, readDealEvents, type Deal, type DealEvent } from './village';
 
 export interface Belief {
@@ -200,6 +200,9 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
                 console.log(`Day over after ${n - 1} checkpoints.`);
                 return { reason: 'day_over', checkpoints: n - 1 };
             }
+            // A leftover message dialog (a level-up) makes the game turn trade requests away while the
+            // model decides; close it first (trade.ts, clearDialog).
+            await clearDialog(ctx);
             await serveIfAsked();
 
             // SITUATION
@@ -260,6 +263,11 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
             console.log(`#${n} [${trigger}] at ${where?.label ?? 'nowhere named'}: ${decision.intention} -> ${action.name}(${JSON.stringify(action.args)})${error ? ` (fallback, invalid: ${error})` : ''}`);
 
             // ACT
+            // A partner may have asked to trade while the model was deciding (often 5-40 s). Serve it
+            // before the chosen action: a walkTo doesn't stop for trade requests, and once the agent has
+            // walked off, the partner is out of reach. Found 2 Dec 2026 (test run 16:49): Miner B walked
+            // to the mine while the Smith was trying to pay it, and the payment failed with "no response".
+            await serveIfAsked();
             let result;
             try {
                 result = await runAction(env, action);

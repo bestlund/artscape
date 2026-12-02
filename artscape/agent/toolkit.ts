@@ -13,7 +13,7 @@ import { inventoryCounts } from '../logger/instrument';
 import type { Spot } from './spots';
 import type { Comms } from './comms';
 import { AGENTS } from './comms';
-import { handOver } from './trade';
+import { clearDialog, handOver } from './trade';
 import {
     appendDeal, DEAL_ITEMS, foldDeals, MAX_AMEND_PROPOSALS, nameOf, NameOf, newDealId, priceRange, readDealEvents, total,
     type Deal, type DealItem,
@@ -448,6 +448,7 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
             return asActivity(ctx, 'wait', { minutes }, async () => {
                 const t0 = Date.now();
                 while (Date.now() - t0 < minutes * 60_000) {
+                    await clearDialog(ctx); // an open message dialog makes the game turn trade requests away
                     const why = env.comms?.interruption();
                     if (why) return { reason: 'interrupted', ok: true, trigger: env.comms?.pendingTrade ? 'trade' : 'message', summary: `Waited ${((Date.now() - t0) / 60_000).toFixed(1)} minutes, then stopped because ${why}.` };
                     if (Date.now() >= env.dayEndsAt) return { reason: 'day_over', ok: true, trigger: 'time_passed', summary: 'Waited until the day was over.' };

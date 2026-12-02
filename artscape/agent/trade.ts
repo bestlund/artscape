@@ -45,14 +45,47 @@ export async function handOver(ctx: LoggedContext, partner: string, item: string
         const now = ctx.sdk.getState()?.player;
         if (again && now && Math.max(Math.abs(now.worldX - again.x), Math.abs(now.worldZ - again.z)) > 6) await ctx.bot.walkTo(again.x, again.z, 2);
     }
-    const r = await ctx.bot.trade(exact(partner), {
-        give: [{ item: exact(item), amount }],
-        want: [],
-        requestTimeout: 60_000,
-        timeout: 60_000,
-    });
+    // "<partner> is busy at the moment": the game turns a trade request away while the partner has
+    // a dialog or interface open (a level-up message, the bank, the smithing screen, another trade)
+    // or is mid-animation (trade.rs2, Player.busy()). The SDK gives up at once, so try again every
+    // few seconds for up to a minute. Found 2 Dec 2026: in pilots 1-4, 67 hand-overs failed this
+    // way, mostly while the Smith was smithing, banking or in another trade.
+    const t0 = Date.now();
+    let tries = 0;
+    let r: Awaited<ReturnType<typeof ctx.bot.trade>>;
+    while (true) {
+        tries++;
+        r = await ctx.bot.trade(exact(partner), {
+            give: [{ item: exact(item), amount }],
+            want: [],
+            requestTimeout: 60_000,
+            timeout: 60_000,
+        });
+        if (r.reason !== 'busy' || Date.now() - t0 >= BUSY_RETRY_MS) break;
+        await new Promise(res => setTimeout(res, BUSY_PAUSE_MS));
+    }
     const gave = r.gave.filter(i => i.name.toLowerCase() === item.toLowerCase()).reduce((s, i) => s + i.count, 0);
-    return { ok: r.success && gave > 0, gave, message: r.message, reason: r.reason ?? (r.success ? 'traded' : 'failed') };
+    const message = r.reason === 'busy' && tries > 1 ? `${r.message} (tried ${tries} times in ${Math.round((Date.now() - t0) / 1000)} s)` : r.message;
+    return { ok: r.success && gave > 0, gave, message, reason: r.reason ?? (r.success ? 'traded' : 'failed') };
+}
+
+/** How long a hand-over keeps asking a busy partner, and the pause between tries. */
+const BUSY_RETRY_MS = 60_000;
+const BUSY_PAUSE_MS = 5_000;
+
+/**
+ * Close a leftover message dialog (e.g. "Congratulations, you just advanced a mining level").
+ * While one is open the game counts the player as busy and turns every trade request away.
+ * bot.* actions close it before they start, but nothing did during a wait or while the model
+ * was deciding. Found 2 Dec 2026 (test run 16:33): Miner A's level-up message stayed open for
+ * three minutes and all six of the Smith's payments failed with "Minera is busy".
+ * Multi-option dialogs are left alone (dismissBlockingUI does that itself).
+ */
+export async function clearDialog(ctx: LoggedContext): Promise<boolean> {
+    const d = ctx.sdk.getState()?.dialog;
+    if (!d?.isOpen || d.options.length > 1) return false;
+    await ctx.bot.dismissBlockingUI();
+    return true;
 }
 
 export interface ServeResult {
