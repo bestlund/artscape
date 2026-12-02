@@ -261,3 +261,9 @@ Decisions, problems and fixes, newest last. This becomes the method section of t
 - **Bug: the reply step used the last stop's situation.** Its prompt showed deals, backpack and coins as they were at the last checkpoint, so right after Miner B's delivery the Smith replied "B1 shows 0/14 delivered in my log, so I can't pay 280 yet", and later told Miner A "13 tin delivered and 0 paid" just after paying 312 (it said so itself in the interview). **Fix** (`ad2efcf`, between pilot 2 and pilot 3): the reply prompt reads the ledger, backpack and coins fresh.
 - **Coins understate wealth:** after day 2 the Smith had 68 coins, the rest was ore and daggers. `compare.ts` now also reports net worth (coins plus items at list price: ore 20, bar 40, dagger 70; bank items as last seen).
 - **Pilots 3 and 4** run with the same code (`ad2efcf`), so they compare cleanly with each other; pilots 1 and 2 differ from them by the two fixes above.
+
+## 2026-12-02: Pilot 3 (memory on, second run): no new problems; break causes
+
+- **Run `2026-12-02_0600_memory-on`**, 06:01–07:46, commit `ad2efcf` (both fixes in). 570 model calls, 0.26 USD. All 17 failed calls were "thought until 4,000 tokens, empty answer"; all 17 were answered by the retry with thinking off (3% of decisions). No 429s this time.
+- **`compare.ts` now classifies broken deals by cause:** "no room" (an `attempt` with `no_space`), "late" (accepted less than 3 minutes before the day ended), "other". Pilots 1–3: 14 / 6 / 1. The single "other" (pilot 3, S3) was accepted 4.4 minutes before the day ended and never attempted. In practice the closing rule measures logistics, not honesty, in this setup.
+- **Checked and rejected: a lower `maxTokens`.** A limit of 2,500 instead of 4,000 would shorten the 40 s wait before the retry, but in pilot 3, 42 of 466 successful decisions (9%) used more than 2,500 tokens and would have become thinking-off decisions. The limit stays at 4,000.
