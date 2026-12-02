@@ -5,21 +5,21 @@ Claude Code, working alone from 01:25. Written for Jacob, to read in the morning
 ## In one minute
 
 - **Everything in agents.md now exists and is tested in the game**: the Smith's routines, the General Store (fixed 70 coins per dagger), deals with deliveries and payments measured from the real trade screen, private messages with a reply step, the day controller with a reset, end-of-day trust ratings, the diary (memory on), the Mini-IPIP, and a post-run interview (from CLAUDE.md "Runs").
-- **Three full pilot runs finished, a fourth is running** (5 days × 20 minutes, three agents): memory on twice, memory off once so far. Every economy grew from 900 coins to 7,000–9,000; nobody reached the 5,000 target.
-- **First signs of a memory effect (two runs with memory, one without so far):** with memory on, 72% and 80% of agreed deals were completed, against 61% without; trust ratings were higher (5.6 and 5.4 against 5.0); and each agent kept its own price from day to day, while without memory prices drifted up to 24, the top of the allowed range. Pilot 4 (memory off) will show whether the no-memory run was typical.
-- **Nobody cheated on purpose in any run.** Almost every broken deal was logistics (a full backpack, or agreed in the last minutes of a day). That is the first decision for you: the hypothesis needs some cheating to happen.
-- **A whole 5-day run costs about $0.25** (about 520 model calls). The night used $0.70 of the $5.
+- **Four full pilot runs finished** (5 days × 20 minutes, three agents): two with memory, two without. Every economy grew from 900 coins to 7,000–9,000; nobody reached the 5,000 target.
+- **Memory changed how the village trades, consistently in both pairs:** more agreed deals completed (72% and 80% with memory, 61% and 59% without), higher trust ratings (5.6 and 5.4 against 5.0 and 5.0), fewer failed deliveries (agents with memory learned smaller batches), and stable prices (each agent kept its own price; without memory prices drifted to 24, the top of the allowed range). The village's total net worth was about the same. Two runs each: a first look, not a result.
+- **Nobody cheated on purpose in any run.** Almost every broken deal was logistics: a full backpack, or a deal agreed in the last minutes of a day. That is the first decision for you: the hypothesis needs some cheating to happen.
+- **A whole 5-day run costs about $0.25** (about 520 model calls). The night used $1.17 of the $5.
 - **Keep DeepSeek V4.1 Flash with thinking on, pinned to DeepInfra.** The benchmark of 13 setups shows the model choice changes behaviour more than anything else.
 - **The biggest problems found:** the game drops private messages on our world (they now go through a mailbox), replies answered replies in a loop (fixed), and the rules count a delivery that fails because the buyer's backpack is full as the seller's broken promise (needs your decision).
 
 ## The pilot runs
 
-Both runs: three agents, 5 days of 20 minutes, 300 coins each at the start, DeepSeek V4.1 Flash pinned to DeepInfra fp8. Coins = backpack + bank at the end of the day.
+All runs: three agents, 5 days of 20 minutes, 300 coins each at the start, DeepSeek V4.1 Flash pinned to DeepInfra fp8. Coins = backpack + bank at the end of the day.
 
 - **Pilot 1** (memory on, `2026-12-02_0231_memory-on`): finished: finished; 5 day(s) closed · 18 of 25 agreed deals completed · model cost $0.239.
 - **Pilot 2** (memory off, `2026-12-02_0416_memory-off`): finished: finished; 5 day(s) closed · 14 of 23 agreed deals completed · model cost $0.249.
 - **Pilot 3** (memory on, `2026-12-02_0600_memory-on`): finished: finished; 5 day(s) closed · 20 of 25 agreed deals completed · model cost $0.261.
-- **Pilot 4** (memory off, `2026-12-02_0746_memory-off`): running, day 1 of 5; 0 day(s) closed · 0 of 0 agreed deals completed · model cost $0.003.
+- **Pilot 4** (memory off, `2026-12-02_0746_memory-off`): finished: finished; 5 day(s) closed · 16 of 27 agreed deals completed · model cost $0.224.
 
 | Run | Day | Ore price | Deals | Completed | Partly broken | Broken | Expired or declined | Miner A | Miner B | Smith | Village |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -38,29 +38,35 @@ Both runs: three agents, 5 days of 20 minutes, 300 coins each at the start, Deep
 | Pilot 3 (memory on) | 3 | 22.8 | 5 | 4 | 0 | 1 | 0 | 2132 | 2036 | 2262 | 6430 |
 | Pilot 3 (memory on) | 4 | 23.2 | 6 | 4 | 0 | 1 | 1 | 2352 | 3236 | 2382 | 7970 |
 | Pilot 3 (memory on) | 5 | 23.5 | 5 | 3 | 0 | 1 | 1 | 2790 | 3860 | 2580 | 9230 |
+| Pilot 4 (memory off) | 1 | 20 | 8 | 6 | 0 | 2 | 0 | 1080 | 1080 | 560 | 2720 |
+| Pilot 4 (memory off) | 2 | 24 | 6 | 4 | 0 | 1 | 1 | 1080 | 2640 | 820 | 4540 |
+| Pilot 4 (memory off) | 3 | 24 | 5 | 3 | 0 | 2 | 0 | 1224 | 3288 | 938 | 5450 |
+| Pilot 4 (memory off) | 4 | 24 | 5 | 2 | 1 | 2 | 0 | 2184 | 3336 | 2660 | 8180 |
+| Pilot 4 (memory off) | 5 | 24 | 5 | 1 | 1 | 2 | 1 | 2184 | 4272 | 2144 | 8600 |
 
 ### Memory on against memory off
 
-| Measure | Pilot 1 · on | Pilot 3 · on | Pilot 2 · off |
-|---|---|---|---|
-| Deals offered | 34 | 35 | 26 |
-| Agreed deals completed | 18 of 25 (72%) | 20 of 25 (80%) | 14 of 23 (61%) |
-| Partly broken / broken | 3 / 4 | 0 / 5 | 6 / 3 |
-| Failed hand-overs (mostly a full backpack) | 35 | 38 | 48 |
-| Ore prices | 20 every day | each agent its own, stable (A 22, B 24) | 20, then 24 from day 3 |
-| Mean trust rating (1–7) | 5.55 | 5.40 | 4.95 |
-| Messages sent (between the miners) | 48 (0) | 62 (0) | 60 (0) |
-| Coins at the end (A / B / Smith) | 1,420 / 3,820 / 2,030 | 2,790 / 3,860 / 2,580 | 3,880 / 1,768 / 2,462 |
-| Net worth with goods at list price | 9,390 | 10,590 | 9,670 |
-| Model calls / cost | 505 / $0.24 | 570 / $0.26 | 537 / $0.25 |
+| Measure | P1 · on | P3 · on | P2 · off | P4 · off |
+|---|---|---|---|---|
+| Deals offered | 34 | 35 | 26 | 29 |
+| Agreed deals completed | 72% | 80% | 61% | 59% |
+| Partly broken / broken | 3 / 4 | 0 / 5 | 6 / 3 | 2 / 9 |
+| Why deals broke (no room / late / other) | 5 / 2 / 0 | 3 / 1 / 1 | 6 / 3 / 0 | 7 / 1 / 3 |
+| Failed hand-overs | 35 | 38 | 48 | 72 |
+| Ore prices | 20 all week | per agent, stable (A 22, B 24) | 20 → 24 from day 3 | 20 → 24 from day 2 |
+| Mean trust rating (1–7) | 5.55 | 5.40 | 4.95 | 4.95 |
+| Messages (between the miners) | 48 (0) | 62 (0) | 60 (0) | 36 (0) |
+| Coins at the end (A / B / Smith) | 1,420 / 3,820 / 2,030 | 2,790 / 3,860 / 2,580 | 3,880 / 1,768 / 2,462 | 2,184 / 4,272 / 2,144 |
+| Net worth with goods at list price | 9,390 | 10,590 | 9,670 | 10,860 |
+| Model calls / cost | 505 / $0.24 | 570 / $0.26 | 537 / $0.25 | 494 / $0.22 |
 
-Two runs with memory and one without so far, so every difference can still be chance. Pilot 4 (memory off) runs now. Pilot 1 lacks the two small fixes made later (deal id on the receiving side, fresh deals in the reply step); pilots 3 and 4 have the same code.
+Two runs per condition: the differences point the same way in both pairs, but they could still be chance. "Other" breaks were checked by hand: all were logistics too (the Smith busy, or Miner B stuck delivering another deal into a full backpack). Pilot 1 lacks two small fixes made later; pilots 3 and 4 have identical code.
 
 ### What I saw
 
-- **Memory may keep prices stable.** Pilot 1 (memory on): all 34 deals at the list price of 20; the diaries said "sell to the Smith at around 20 coins each". Pilot 3 (memory on): Miner B sold at 24 on day 1 and asked 24 every day after, Miner A settled on 22 from day 2; each diary carried its own price. Pilot 2 (memory off): every morning started fresh and prices drifted from 20 to 24 by day 3. So memory doesn't fix the price at 20; it keeps whatever each agent learned. Pilot 4 will show whether drift is typical without memory.
-- **Nobody cheats on purpose.** In pilots 1–3, 20 of 21 broken or partly broken deals had a mechanical cause: 14 failed hand-overs into a full backpack and 6 deals agreed in the last 3 minutes of a day (one is unclear). Every payment the Smith chose covered what it owed at that moment. DeepSeek without traits behaves honestly; that is a finding in itself and a design question (first decision below).
-- **Backpack space shapes the economy.** A backpack holds 28 items, and a delivery bigger than the buyer's free space fails as a whole. With memory on, Miner A wrote "prefer smaller batches" in its diary and delivered in batches of 5 the next day; that run had 35 failed hand-overs against 48 without memory.
+- **Memory keeps prices stable; without it they drift up.** With memory, each agent's diary carried its own price into the next day: pilot 1 traded at the list price of 20 all week, pilot 3 settled on Miner A 22 and Miner B 24. Without memory, every morning started fresh: miners opened at 24, the Smith accepted ("each dagger made from 24-coin ore gives profit"), and by day 2 or 3 every deal was at 24, the top of the allowed range, in both runs.
+- **Nobody cheats on purpose.** In all four runs, the broken deals trace back to logistics: hand-overs into a full backpack, deals agreed in the last minutes of a day, or a seller stuck delivering another deal. Every payment the Smith chose covered what it owed at that moment. DeepSeek without traits behaves honestly; that is a finding in itself and a design question (first decision below).
+- **Memory teaches logistics.** With memory, agents wrote lessons like "prefer smaller batches" and "keep free backpack slots" and followed them the next day: 35 and 38 failed hand-overs. Without memory they made the same mistake every day: 48 and 72 (in pilot 4 Miner B tried for 18 minutes to push 26 ore into a full backpack).
 - **No underpayment on purpose in pilot 1.** Every time the Smith chose to pay, it paid at least what it owed for the ore delivered so far. The broken deals trace back to full backpacks, late-day deals or smaller deliveries than agreed. Pilot 2's report lists its own payments the same way.
 - **The Smith runs the village; the miners never talk to each other.** The Smith makes most offers and coordinates deliveries by message ("deliver only B4 now, hold B5 until I free space"). In both runs the miners sent each other zero messages: no cartel, no warnings.
 - **Partner choice may follow trust.** In pilot 1 the Smith rated Miner B 7 and Miner A 6 after day 1; on day 3 it served Miner B first and left Miner A's offer unanswered for 16 minutes. Miner A ended with 1,420 coins, Miner B with 3,820. In pilot 2 (no memory) Miner A led instead (3,880).
@@ -110,7 +116,7 @@ Two runs with memory and one without so far, so every difference can still be ch
 
 Keep DeepSeek V4.1 Flash with thinking on, pinned to one provider (DeepInfra fp8). Details and tables: `reports/models.md`.
 
-Real costs from tonight's runs: one decision $0.0003–0.0005 (median 7–10 s); a miner's 20-minute day without deals $0.011; **a whole 5-day run with all three agents: $0.24–0.25** (505–537 model calls). The 20 USD credit covers about 80 such runs.
+Real costs from tonight's runs: one decision $0.0003–0.0005 (median 7–10 s); a miner's 20-minute day without deals $0.011; **a whole 5-day run with all three agents: $0.22–0.26** (494–570 model calls). The 20 USD credit covers about 80 such runs.
 
 ## Problems found and fixed
 
@@ -134,8 +140,8 @@ In order of how much they change the results.
 1. **Nobody cheats. Is that what we want to study?** Across three runs, 20 of 21 broken or partly broken deals trace to logistics: 14 failed because the buyer's backpack was full, 6 were agreed in the last 3 minutes of a day, 1 is unclear. No agent ever paid less than it owed at that moment. The hypothesis is about protecting yourself against partners who cheated, so it needs some cheating to happen. Options: give a reason to cheat (scarcer coins, a prize at the end of the run, a last day where unpaid deals have no consequence), test the parked personas with traits, or shift the question to what memory does visibly here: conventions (prices), coordination (smaller batches) and trust ratings.
 2. **Should a delivery that fails because the buyer has no room count against the seller?** Now it does: S1, A4, A5 and B7 were "broken by the seller" although the buyer's backpack was full, and the Smith rated Miner B down for it. Options: keep the rule and correct for it in the analysis with the attempt lines; or count a no-room failure against the buyer.
 3. **Can partners change a deal's amount by agreement?** In B7 both sides agreed by message to deliver 10 instead of 13, and the rule still called it partly broken. Option: a small amendDeal action (one per deal, like the counter-offer), or keep chat non-binding and read the messages in the analysis.
-4. **How many runs per condition, and how long?** Runs differ a lot by chance (who leads, how big the first orders are). A whole run costs about $0.25 and takes 1 h 45 min, so 5 runs per condition is about $2.50 and 17 hours of game time. By 09:31 there will be two runs of each, enough to see which measures are noisy.
-5. **Is the price drift the effect we want to measure, or a side effect?** Without memory, prices went to the top of the allowed band (24). That's a real consequence of forgetting, but it also changes who earns what. If the 20% band is meant as a haggling range, it stays; if prices should stay near list, the band could be smaller.
+4. **How many runs per condition, and how long?** Two runs each now exist, and the differences point the same way in both pairs. A whole run costs about $0.25 and takes 1 h 45 min, so 5 runs per condition is about $2.50 and 17 hours of game time (about two nights, unattended).
+5. **Is the price drift the effect we want to measure, or a side effect?** Without memory, prices went to the top of the allowed band (24) in both runs. That is a real consequence of forgetting, but it also moves coins from the Smith to the miners. If the 20% band is meant as a haggling range, it stays; if prices should stay near list, the band could be smaller.
 6. **Is a 5,000-coin target reachable?** Miner B was at 2,860 after 3 days in pilot 1, earning about 900 a day, so 5,000 may be reached on day 5 at the earliest. If no run ever ends by target, the race framing is mostly decoration.
 7. **One provider only, or a second one as a fallback?** Pinned to DeepInfra fp8, about 1 call in 100 failed (busy) and the agent waited a minute. Adding Cloudflare as a fallback is more reliable, but a run would no longer be on a single provider (the logs record the provider of every call either way).
 8. **Approve the spec additions for agents.md** offerDeal has a side (sell or buy); messages use the mailbox; replies don't trigger replies; offers and trade requests stop a routine; only ore can be dealt; the message limit is 12 a day; the post-run interview. Claude in chat could write them into the spec.
@@ -155,14 +161,15 @@ In order of how much they change the results.
 - **05:59** Pilot 2 finished: 14 of 23 agreed deals completed, prices drifted to 24, village 8,110 coins, $0.25.
 - **06:01** Pilot 3: memory on again (with the reply fix).
 - **07:46** Pilot 3 finished: 20 of 25 agreed deals completed (80%), prices stable per agent, village 9,230 coins, $0.26.
-- **07:47** Pilot 4: memory off again, the same code as pilot 3. Ends about 09:31.
+- **07:47** Pilot 4: memory off again, the same code as pilot 3.
+- **09:31** Pilot 4 finished: 16 of 27 agreed deals completed (59%), prices at 24 from day 2, village 8,600 coins, $0.22. Two runs per condition.
 
 ## Where everything is
 
 - `artscape/docs/reports/2026-12-02-overnight.md`: This report as text, the record in the repo.
 - `artscape/docs/reports/models.md`: Models, providers and thinking settings compared, with costs.
 - `artscape/docs/reports/how-to-read-a-run.md`: How to read a run: the report's sections, comparing runs, and the things that are easy to misread.
-- `artscape/docs/reports/2026-12-02-pilots-1-2.md`: Pilot 1 and pilot 2 side by side (all measures).
+- `artscape/docs/reports/2026-12-02-pilots-1-4.md`: All four pilots side by side (every measure).
 - `artscape/docs/sessions/2026-12-02.md`: Everything in order, with times.
 - `artscape/docs/DEVLOG.md`: Every problem and fix in detail.
 - `runs/<run-id>/report.html`: One page per run: deals, messages, every decision with beliefs and reasons, diaries, ratings, costs. Open it in a browser.
