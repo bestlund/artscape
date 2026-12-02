@@ -128,7 +128,19 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
                 if (!current) return;
                 if (comms.sentToday >= 12) { ctx.log.event('reply', { from: m.from, message: m.text, reply: 'skipped', why: 'message limit for today reached' }); return; }
                 try {
-                    const r = await rb.reply(m, current);
+                    // Fresh deals, backpack and coins: the reply comes between stops, and the situation
+                    // of the last stop can be out of date (found 2 Dec 2026, pilot 2: "B1 shows 0/14
+                    // delivered in my log" right after the delivery).
+                    const nowState = ctx.sdk.getState();
+                    const nowBackpack = inventoryCounts(nowState);
+                    const fresh: Situation = {
+                        ...current,
+                        backpack: nowBackpack,
+                        coins: nowBackpack['Coins'] ?? 0,
+                        deals: [...foldDeals(readDealEvents(ctx.run.dir)).values()].filter(d => d.day === dayNumber && (d.seller === agent || d.buyer === agent)).map(d => dealLine(d, agent)),
+                        messagesLeft: Math.max(0, 12 - comms.sentToday),
+                    };
+                    const r = await rb.reply(m, fresh);
                     if (r.reply === 'answer' && r.text) await comms.send(m.from, r.text, 'reply');
                     if (r.reply === 'flag') comms.flag();
                 } catch (e: any) {
