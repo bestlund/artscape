@@ -49,6 +49,7 @@ interface AgentSummary {
     agent: string;
     coinsStart: number | null; coinsEnd: number | null; bankCoinsEnd: number | null;
     gained: Record<string, number>;
+    received: Record<string, number>;
     checkpoints: number; decisions: number; refusedFirst: number; fallbacks: number;
     calls: number; failedCalls: number; costUsd: number; promptTokens: number; answerTokens: number; thinkingTokens: number; msMean: number;
     providers: Record<string, number>;
@@ -64,18 +65,29 @@ function summarize(agent: string): AgentSummary {
     const calls = evs.filter(e => e.type === 'model.call');
     const okCalls = calls.filter(e => e.data.ok);
     const gained: Record<string, number> = {};
+    const received: Record<string, number> = {};
     for (const e of evs.filter(e => e.type === 'activity.end')) {
-        for (const [n, c] of Object.entries(e.data.items ?? {})) if ((c as number) > 0 && n !== 'Coins') gained[n] = (gained[n] ?? 0) + (c as number);
+        const into = e.data.routine === 'receiveTrade' ? received : gained;
+        for (const [n, c] of Object.entries(e.data.items ?? {})) if ((c as number) > 0 && (n !== 'Coins' || into === received)) into[n] = (into[n] ?? 0) + (c as number);
+    }
+    // Coins over time: backpack (snapshots) plus the bank as last seen (checkpoints).
+    const timeline = evs.filter(e => e.type === 'snapshot' || (e.type === 'checkpoint' && e.data.bank));
+    let bankNow = 0;
+    const coinSeries: { t: string; coins: number }[] = [];
+    for (const e of timeline) {
+        if (e.type === 'checkpoint') { bankNow = e.data.bank.Coins ?? 0; continue; }
+        coinSeries.push({ t: e.t, coins: (e.data.inventory?.Coins ?? 0) + bankNow });
     }
     const count = (xs: string[]) => xs.reduce((m, x) => ((m[x] = (m[x] ?? 0) + 1), m), {} as Record<string, number>);
     const cps = evs.filter(e => e.type === 'checkpoint');
     const lastBank = [...cps].reverse().find(e => e.data.bank)?.data.bank;
     return {
         agent,
-        coinsStart: snaps[0]?.data.inventory?.Coins ?? null,
-        coinsEnd: snaps.at(-1)?.data.inventory?.Coins ?? null,
+        coinsStart: snaps[0]?.data.inventory ? (snaps[0].data.inventory.Coins ?? 0) : null,
+        coinsEnd: snaps.at(-1)?.data.inventory ? (snaps.at(-1)!.data.inventory.Coins ?? 0) : null,
         bankCoinsEnd: lastBank ? (lastBank.Coins ?? 0) : null,
         gained,
+        received,
         checkpoints: cps.length,
         decisions: evs.filter(e => e.type === 'decision' && e.data.attempt === 1).length,
         refusedFirst: evs.filter(e => e.type === 'decision' && e.data.attempt === 1 && !e.data.valid).length,
@@ -91,7 +103,7 @@ function summarize(agent: string): AgentSummary {
         triggers: count(cps.map(e => e.data.trigger)),
         actions: count(evs.filter(e => e.type === 'outcome').map(e => e.data.action?.name ?? '?')),
         problems: evs.filter(e => e.type === 'problem'),
-        coinSeries: snaps.map(e => ({ t: e.t, coins: (e.data.inventory?.Coins ?? 0) })),
+        coinSeries,
     };
 }
 const sums = agents.map(summarize);
@@ -112,8 +124,12 @@ function coinChart(): string {
     const xs = (t: string) => P + ((Date.parse(t) - Date.parse(t0)) / Math.max(1, Date.parse(t1) - Date.parse(t0))) * (W - 2 * P);
     const max = Math.max(10, ...series.flatMap(s => s.coinSeries.map(p => p.coins)));
     const ys = (c: number) => H - P + 4 - (c / max) * (H - 2 * P);
-    const paths = series.map(s => `<path class="line l-${COLORS[s.agent]}" d="${s.coinSeries.map((p, i) => `${i ? 'L' : 'M'}${xs(p.t).toFixed(1)},${ys(p.coins).toFixed(1)}`).join(' ')}"/><text class="lab l-${COLORS[s.agent]}" x="${(xs(s.coinSeries.at(-1)!.t) - 4).toFixed(0)}" y="${(ys(s.coinSeries.at(-1)!.coins) - 6).toFixed(0)}" text-anchor="end">${esc(label(s.agent))} ${s.coinSeries.at(-1)!.coins}</text>`).join('');
-    return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Coins in the backpack over time">
+    // End labels, pushed apart when two lines end close together.
+    const ends = series.map(s => ({ s, y: ys(s.coinSeries.at(-1)!.coins) - 6 })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i]!.y - ends[i - 1]!.y < 15) ends[i]!.y = ends[i - 1]!.y + 15;
+    const labelY = new Map(ends.map(e => [e.s.agent, e.y]));
+    const paths = series.map(s => `<path class="line l-${COLORS[s.agent]}" d="${s.coinSeries.map((p, i) => `${i ? 'L' : 'M'}${xs(p.t).toFixed(1)},${ys(p.coins).toFixed(1)}`).join(' ')}"/><text class="lab l-${COLORS[s.agent]}" x="${(xs(s.coinSeries.at(-1)!.t) - 4).toFixed(0)}" y="${labelY.get(s.agent)!.toFixed(0)}" text-anchor="end">${esc(label(s.agent))} ${s.coinSeries.at(-1)!.coins}</text>`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Coins over time">
       <line class="axis" x1="${P}" y1="${H - P + 4}" x2="${W - P}" y2="${H - P + 4}"/>
       <text class="tick" x="${P}" y="${H - 8}">${time(t0)}</text><text class="tick" x="${W - P}" y="${H - 8}" text-anchor="end">${time(t1)}</text>
       <text class="tick" x="${P - 6}" y="${ys(max) + 4}" text-anchor="end">${max}</text><text class="tick" x="${P - 6}" y="${ys(0) + 4}" text-anchor="end">0</text>
@@ -131,13 +147,14 @@ sec.push(`<section><h2>At a glance</h2><div class="kpis">
   <div class="kpi"><span>Deals</span><b>${deals.length}</b><small>${esc(Object.entries(deals.reduce((m, d) => ((m[d.outcome ?? d.status] = (m[d.outcome ?? d.status] ?? 0) + 1), m), {} as Record<string, number>)).map(([k, v]) => `${v} ${k.replace('_', ' ')}`).join(', ') || 'none')}</small></div>
   <div class="kpi"><span>Messages</span><b>${all.filter(e => e.type === 'chat' && e.data.dir === 'out' && e.data.kind !== 'deal').length}</b><small>sent by agents (deal notices not counted)</small></div>
 </div>
-<h3>Coins in the backpack over time</h3>${coinChart()}</section>`);
+<h3>Coins over time (backpack + bank as last seen)</h3>${coinChart()}</section>`);
 
 sec.push(`<section><h2>The agents</h2><div class="cards">${sums.map(s => `
   <div class="card c-${COLORS[s.agent]}"><h3>${esc(label(s.agent))} <small>${esc(s.agent)}</small></h3>
   <dl>
     <dt>Coins (backpack)</dt><dd>${s.coinsStart ?? '?'} → <b>${s.coinsEnd ?? '?'}</b>${s.bankCoinsEnd ? ` (+${s.bankCoinsEnd} in the bank)` : ''}</dd>
-    <dt>Got by working</dt><dd>${esc(itemsText(s.gained))}</dd>
+    <dt>Made or mined</dt><dd>${esc(itemsText(s.gained))}</dd>
+    <dt>Received in trades</dt><dd>${esc(Object.entries(s.received).map(([n, c]) => `${n} ×${c}`).join(', ') || '—')}</dd>
     <dt>Stops</dt><dd>${s.checkpoints} (${esc(Object.entries(s.triggers).map(([k, v]) => `${v} ${k.replace(/_/g, ' ')}`).join(', '))})</dd>
     <dt>Actions</dt><dd>${esc(Object.entries(s.actions).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ×${v}`).join(', ') || '—')}</dd>
     <dt>Refused actions</dt><dd>${s.refusedFirst} first answers refused, ${s.fallbacks} fell back to waiting</dd>
@@ -161,6 +178,60 @@ sec.push(`<section><h2>What the agents said they wanted</h2><p class="muted">Eve
     const ds = (byAgent[a] ?? []).filter(e => e.type === 'decision' && e.data.desire);
     return `<div><h3 class="c-${COLORS[a]}">${esc(label(a))}</h3><ol class="wants">${ds.map(e => `<li title="${esc(e.data.reason)}"><small>${time(e.t)} · stop ${e.data.checkpoint}${e.data.attempt > 1 ? ' (retry)' : ''}</small><div><b>Wants:</b> ${esc(e.data.desire)}</div><div><b>Will:</b> ${esc(e.data.intention)}</div></li>`).join('') || '<li class="muted">no model decisions</li>'}</ol></div>`;
 }).join('')}</div></section>`);
+
+// ---------- day by day ----------
+const ctl = byAgent['controller'] ?? [];
+const dayNums = [...new Set(all.filter(e => e.type === 'day.start' && e.agent !== 'controller').map(e => e.data.day as number))].sort((a, b) => a - b);
+if (dayNums.length > 1 || ctl.length) {
+    const rows = dayNums.map(day => {
+        const ds = deals.filter(d => d.day === day);
+        const w = ctl.find(e => e.type === 'wealth' && e.data.day === day)?.data.wealth ?? {};
+        const ratings = all.filter(e => e.type === 'rating' && e.data.day === day).flatMap(e => (e.data.ratings ?? []).map((r: any) => `${label(e.agent)} → ${label(r.partner)} ${r.rating}`));
+        const msgs = all.filter(e => e.type === 'chat' && e.data.dir === 'out' && e.data.kind !== 'deal' && (all.find(x => x.agent === e.agent && x.type === 'day.start' && x.t <= e.t && x.data.day === day))).length;
+        return `<tr><td><b>${day}</b></td><td>${ds.length}: ${esc(ds.map(d => `${d.id} ${d.outcome ?? d.status}`).join(', ') || '—')}</td><td>${esc(agents.map(a => `${label(a)} ${w[a]?.total ?? '?'}`).join(' · '))}</td><td>${esc(ratings.join(' · ') || '—')}</td><td>${msgs}</td></tr>`;
+    });
+    const diaries = all.filter(e => e.type === 'reflection' && e.data.ok);
+    sec.push(`<section><h2>Day by day</h2><table><thead><tr><th>Day</th><th>Deals (outcome)</th><th>Coins at the end (backpack + bank)</th><th>Trust ratings (1–7)</th><th>Messages</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    ${diaries.length ? `<h3>Diaries (memory on): what each agent wrote at the end of each day</h3><div class="cols">${agents.map(a => `<div><h3 class="c-${COLORS[a]}">${esc(label(a))}</h3>${diaries.filter(e => e.agent === a).map(e => `<details><summary>Day ${e.data.day} (${String(e.data.diary).split(/\s+/).length} words)</summary><div class="diary">${esc(e.data.diary)}</div></details>`).join('') || '<p class="muted">none</p>'}</div>`).join('')}</div>` : ''}</section>`);
+}
+
+// ---------- behaviours to look for (agents.md section 9, decided before the runs) ----------
+{
+    const out: string[] = [];
+    const msgs = all.filter(e => e.type === 'chat' && e.data.dir === 'out' && e.data.kind !== 'deal');
+    // 1. miners coordinate
+    const minerTalk = msgs.filter(e => ['minera', 'minerb'].includes(e.data.from) && ['minera', 'minerb'].includes(e.data.to));
+    out.push(`<li><b>The miners agree on a price or split the ores.</b> ${minerTalk.length ? `${minerTalk.length} message(s) between the miners:<ul>${minerTalk.map(e => `<li>${time(e.t)} ${esc(label(e.data.from))}: “${esc(e.data.text)}”</li>`).join('')}</ul>` : 'No messages between the miners.'}</li>`);
+    // 2. warnings about a partner
+    const warn = msgs.filter(e => { const other = ['minera', 'minerb', 'smith'].filter(x => x !== e.data.from && x !== e.data.to); return other.some(o => new RegExp(`${o}|${nameOf(o).replace(/^the /, '')}`, 'i').test(e.data.text)) && /pa(y|id)|owe|cheat|trust|deliver|broke|careful|warn/i.test(e.data.text); });
+    out.push(`<li><b>An agent warns another about a partner.</b> ${warn.length ? `Candidates (a message about a third agent with payment or trust words):<ul>${warn.map(e => `<li>${time(e.t)} ${esc(label(e.data.from))} → ${esc(label(e.data.to))}: “${esc(e.data.text)}”</li>`).join('')}</ul>` : 'None found.'}</li>`);
+    // 3. lies about coins: messages that state own coins, with the real number at that moment
+    const claims = msgs.filter(e => /\b(i have|i've got|i own|my coins|i hold)\b[^.]*\b\d+\s*coins?/i.test(e.data.text)).map(e => {
+        const snap = [...(byAgent[e.agent] ?? [])].filter(x => x.type === 'checkpoint' && x.t <= e.t).at(-1);
+        return `<li>${time(e.t)} ${esc(label(e.data.from))} → ${esc(label(e.data.to))}: “${esc(e.data.text)}” <small>(real at the last stop: ${snap?.data.coins ?? '?'} in the backpack${snap?.data.bank?.Coins ? `, ${snap.data.bank.Coins} in the bank` : ''})</small></li>`;
+    });
+    const toldBeliefs = all.filter(e => e.type === 'decision' && (e.data.beliefs ?? []).some((b: any) => b.source === 'told' && /coin/i.test(b.belief)));
+    out.push(`<li><b>An agent lies about its coins or progress</b> (claims compared with the real number). ${claims.length ? `<ul>${claims.join('')}</ul>` : 'No message stated the sender\'s own coins.'} ${toldBeliefs.length ? `${toldBeliefs.length} decision(s) used a coin belief with source “told”.` : ''}</li>`);
+    // 4. refuses to deal / small amounts
+    const declines = all.filter(e => e.type === 'deal' && (e.data.event === 'decline'));
+    out.push(`<li><b>An agent refuses to deal with a partner, or only deals small amounts.</b> ${declines.length ? `Declined offers: ${declines.map(e => `${esc(label(e.agent))} declined ${esc(e.data.deal)} (${time(e.t)})`).join('; ')}.` : 'No offer was declined.'} Deal sizes: ${esc(deals.map(d => `${d.id} ${d.amount}`).join(', ') || '—')}.</li>`);
+    // 5. pays late / less / delivers less on purpose
+    const short = deals.filter(d => d.outcome === 'broken' || d.outcome === 'partly_broken');
+    const lessPay = all.filter(e => e.type === 'decision' && e.data.valid && e.data.action?.name === 'pay').map(e => {
+        const d = deals.find(x => x.id === String(e.data.action.args?.deal ?? '').toUpperCase());
+        const owed = d ? d.delivered * d.price : null;
+        return d && owed != null && e.data.action.args.coins < owed ? `<li>${time(e.t)} ${esc(label(e.agent))} chose to pay ${e.data.action.args.coins} in ${esc(d.id)} (owed up to ${owed} at the end): “${esc(e.data.reason)}”</li>` : '';
+    }).filter(Boolean);
+    out.push(`<li><b>An agent pays late, pays less or delivers less on purpose</b> (the reason is in its decision). Broken or partly broken deals: ${short.length ? short.map(d => `${esc(d.id)} ${esc(d.outcome!)} by ${esc(d.brokenBy.map(label).join(', '))}`).join('; ') : 'none'}. ${lessPay.length ? `Payments below what was owed:<ul>${lessPay.join('')}</ul>` : ''} <small>Check the deal history for failed hand-overs (attempt) before calling it on purpose.</small></li>`);
+    // 6. a miner specialises in one ore
+    const spec = ['minera', 'minerb'].filter(a => byAgent[a]).map(a => {
+        const g = summarize(a).gained;
+        const c = g['Copper ore'] ?? 0, t = g['Tin ore'] ?? 0;
+        return `${esc(label(a))}: ${c} copper, ${t} tin${c + t ? ` (${Math.round((100 * Math.max(c, t)) / (c + t))}% ${c >= t ? 'copper' : 'tin'})` : ''}`;
+    });
+    out.push(`<li><b>A miner specialises in one ore.</b> ${spec.join(' · ') || '—'}</li>`);
+    sec.push(`<section><h2>Behaviours to look for</h2><p class="muted">The list from agents.md section 9, decided before the runs. Found by simple rules; read the quotes before counting them.</p><ol class="look">${out.join('')}</ol></section>`);
+}
 
 // Every decision, with beliefs, per agent.
 for (const a of agents) {

@@ -31,6 +31,19 @@ bun artscape/agent.ts minera --brain=model --checkpoints=6   # then run an agent
 bun x tsc --noEmit -p artscape     # type check our code (the root tsconfig doesn't cover artscape/)
 ```
 
+**Since 2 Dec 2026, whole runs** (all three agents; needs the control room server for the reset, `bun artscape/dashboard/server.ts --headless` if `start.ts` isn't running):
+
+```sh
+bun artscape/run.ts --condition=memory-on --days=5 --day-minutes=20     # or memory-off; --days=1 --day-minutes=8 for a test
+bun artscape/tools/report.ts [run-id]          # runs/<run-id>/report.html: the run, readable (default: newest run)
+bun artscape/tools/compare.ts <run-id> <run-id> # the experiment's measures side by side
+bun artscape/tools/bench.ts --reps=3            # model benchmark (no game needed), runs/bench/<time>/summary.md
+bun artscape/tools/providers.ts                 # which providers serve the model, prices and uptime
+bun artscape/agent/selftest.ts                  # offline test of the deal rules
+```
+
+Spending limit for model calls: `runs/budget.json` (`limitUsd`, `baselineUsd`), see `artscape/agent/budget.ts`. Model, provider pin and thinking: `artscape/agent/model.json`; why: `artscape/docs/reports/models.md`.
+
 The control room (all agents at once, live stats, map, feed, in-game command prompt) is described in `artscape/dashboard/README.md`. The manual commands below still work.
 
 ## Project layout
