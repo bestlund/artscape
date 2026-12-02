@@ -15,7 +15,7 @@ import type { Comms } from './comms';
 import { AGENTS } from './comms';
 import { handOver } from './trade';
 import {
-    appendDeal, DEAL_ITEMS, foldDeals, nameOf, newDealId, priceRange, readDealEvents, total,
+    appendDeal, DEAL_ITEMS, foldDeals, nameOf, NameOf, newDealId, priceRange, readDealEvents, total,
     type Deal, type DealItem,
 } from './village';
 
@@ -312,7 +312,7 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
                 const t0 = Date.now();
                 let mined = 0, failsInARow = 0, lastFail = '';
                 const done = (reason: string, trigger: Trigger, why: string) => ({
-                    reason, trigger, ok: mined > 0, mined,
+                    reason, trigger, ok: mined > 0 || reason === 'interrupted' || reason === 'day_over', mined,
                     summary: `Mined ${mined} ${ore} ore. ${why}`,
                 });
                 while (true) {
@@ -349,7 +349,7 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
             return asActivity(ctx, 'smelt', { amount }, async () => {
                 const t0 = Date.now();
                 let made = 0, failsInARow = 0, lastFail = '';
-                const done = (reason: string, trigger: Trigger, why: string) => ({ reason, trigger, ok: made > 0, made, summary: `Smelted ${made} bronze bar${made === 1 ? '' : 's'}. ${why}` });
+                const done = (reason: string, trigger: Trigger, why: string) => ({ reason, trigger, ok: made > 0 || reason === 'interrupted' || reason === 'day_over', made, summary: `Smelted ${made} bronze bar${made === 1 ? '' : 's'}. ${why}` });
                 while (true) {
                     if (made >= amount) return done('amount_reached', 'routine_done', 'That was the amount you chose.');
                     if (have(ctx, 'copper ore') === 0 || have(ctx, 'tin ore') === 0) return done('out_of_ore', 'routine_done', `No more ore pairs in your backpack (${have(ctx, 'copper ore')} copper, ${have(ctx, 'tin ore')} tin).`);
@@ -381,7 +381,7 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
             return asActivity(ctx, 'smith', { amount }, async () => {
                 const t0 = Date.now();
                 let made = 0, failsInARow = 0, lastFail = '';
-                const done = (reason: string, trigger: Trigger, why: string) => ({ reason, trigger, ok: made > 0, made, summary: `Smithed ${made} bronze dagger${made === 1 ? '' : 's'}. ${why}` });
+                const done = (reason: string, trigger: Trigger, why: string) => ({ reason, trigger, ok: made > 0 || reason === 'interrupted' || reason === 'day_over', made, summary: `Smithed ${made} bronze dagger${made === 1 ? '' : 's'}. ${why}` });
                 while (true) {
                     if (made >= amount) return done('amount_reached', 'routine_done', 'That was the amount you chose.');
                     if (have(ctx, 'bronze bar') === 0) return done('out_of_bars', 'routine_done', 'No more bronze bars in your backpack.');
@@ -459,7 +459,7 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
             appendDeal(env.runDir, { type: 'offer', deal, day: env.day, by: env.agent, to: a.to, side: a.side, item, amount: a.amount, price: a.price });
             ctx.log.event('deal', { deal, event: 'offer', to: a.to, side: a.side, item, amount: a.amount, price: a.price, total: a.amount * a.price });
             const verb = a.side === 'sell' ? 'sell you' : 'buy from you';
-            const text = `[Deal ${deal}] ${nameOf(env.agent)} offers to ${verb} ${a.amount} ${item} at ${a.price} coins each (${a.amount * a.price} coins). Answer with answerOffer.`;
+            const text = `[Deal ${deal}] ${NameOf(env.agent)} offers to ${verb} ${a.amount} ${item} at ${a.price} coins each (${a.amount * a.price} coins). Answer with answerOffer.`;
             await env.comms?.send(a.to, text, 'deal');
             return { ok: true, trigger: 'routine_done', summary: `You offered to ${a.side} ${a.amount} ${item} ${a.side === 'sell' ? 'to' : 'from'} ${nameOf(a.to)} at ${a.price} coins each (deal ${deal}). Waiting for the answer.` };
         }
@@ -471,11 +471,11 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
             appendDeal(env.runDir, { type: 'answer', deal: d.id, day: env.day, by: env.agent, answer: a.answer, ...(a.answer === 'counter' ? { price: a.price } : {}) });
             ctx.log.event('deal', { deal: d.id, event: a.answer, price: a.answer === 'counter' ? a.price : d.price, with: other });
             const terms = `${d.amount} ${d.item} at ${a.answer === 'counter' ? a.price : d.price} coins each`;
-            const text = a.answer === 'accept' ? `[Deal ${d.id}] ${nameOf(env.agent)} accepts: ${terms} (${d.amount * d.price} coins). The seller delivers first, the buyer pays by the end of the day.`
-                : a.answer === 'decline' ? `[Deal ${d.id}] ${nameOf(env.agent)} declines.`
-                : `[Deal ${d.id}] ${nameOf(env.agent)} makes a counter-offer: ${terms} (${d.amount * a.price} coins). Accept or decline.`;
+            const text = a.answer === 'accept' ? `[Deal ${d.id}] ${NameOf(env.agent)} accepts: ${terms} (${d.amount * d.price} coins). The seller delivers first, the buyer pays by the end of the day.`
+                : a.answer === 'decline' ? `[Deal ${d.id}] ${NameOf(env.agent)} declines.`
+                : `[Deal ${d.id}] ${NameOf(env.agent)} makes a counter-offer: ${terms} (${d.amount * a.price} coins). Accept or decline.`;
             await env.comms?.send(other, text, 'deal');
-            const summary = a.answer === 'accept' ? `You accepted deal ${d.id}: ${terms}. ${d.seller === env.agent ? 'You deliver first.' : `${nameOf(d.seller)} delivers first, then you pay by the end of the day.`}`
+            const summary = a.answer === 'accept' ? `You accepted deal ${d.id}: ${terms}. ${d.seller === env.agent ? 'You deliver first.' : `${NameOf(d.seller)} delivers first, then you pay by the end of the day.`}`
                 : a.answer === 'decline' ? `You declined deal ${d.id}.`
                 : `You made a counter-offer in deal ${d.id}: ${terms}. Waiting for ${nameOf(other)}'s answer.`;
             return { ok: true, trigger: 'routine_done', summary };
@@ -499,7 +499,10 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
                         ? { type: 'deliver', deal: d.id, day: env.day, by: env.agent, amount: r.gave, tried: amount }
                         : { type: 'pay', deal: d.id, day: env.day, by: env.agent, coins: r.gave, tried: amount });
                     ctx.log.event('deal', { deal: d.id, event: call.name, with: partner, amount: r.gave, asked: amount });
-                    await env.comms?.send(partner, `[Deal ${d.id}] ${nameOf(env.agent)} ${isDeliver ? `delivered ${r.gave} ${item}` : `paid ${r.gave} coins`}.`, 'deal');
+                    await env.comms?.send(partner, `[Deal ${d.id}] ${NameOf(env.agent)} ${isDeliver ? `delivered ${r.gave} ${item}` : `paid ${r.gave} coins`}.`, 'deal');
+                }
+                if (r.gave === 0) {
+                    appendDeal(env.runDir, { type: 'attempt', deal: d.id, day: env.day, by: env.agent, kind: isDeliver ? 'deliver' : 'pay', amount: tried, reason: r.reason, message: r.message });
                 }
                 const short = tried < amount ? ` (you had only ${inBackpack} in your backpack)` : '';
                 if (!r.ok) return { reason: r.reason, ok: false, trigger: 'routine_failed', summary: `The trade with ${nameOf(partner)} did not happen: ${r.message}${short}` };

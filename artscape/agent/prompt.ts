@@ -128,7 +128,8 @@ export interface TodayEntry {
 }
 
 export function situationText(s: Situation, today: TodayEntry[]): string {
-    const where = s.where?.area ? `${s.where.area}` : 'not at a named place';
+    const where = s.where?.spots?.length ? s.where.spots.join(' and ') + (s.where.spots.length > 1 ? ' (the same place)' : '')
+        : s.where?.area ? `${s.where.area}` : 'not at any of the places';
     const lines = [
         `STOP ${s.checkpoint} (why now: ${s.trigger.replace(/_/g, ' ')})`,
         `Day ${s.day.number} of ${s.day.of}. ${s.day.minutesLeft} of the day's minutes are left.`,
@@ -166,7 +167,7 @@ export function replyPrompt(m: Message, s: Situation): string {
         `A private message arrived while you are busy (your current action keeps running).`,
         `From ${m.from}: "${m.text}"`,
         '',
-        `Where you are: ${s.where?.area ?? 'not at a named place'}. Coins in your backpack: ${s.coins}. Backpack: ${list(s.backpack)}.`,
+        `Where you are: ${s.where?.spots?.length ? s.where.spots.join(' and ') : 'not at any of the places'}. Coins in your backpack: ${s.coins}. Backpack: ${list(s.backpack)}.`,
         s.deals.length ? `Your deals today:\n${s.deals.map(d => `- ${d}`).join('\n')}` : `Your deals today: none.`,
         '',
         `You can answer with a short message, ignore it, or flag it so you decide about it at your next stop.`,

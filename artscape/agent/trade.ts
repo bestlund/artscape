@@ -9,7 +9,7 @@
 // which side asks first.
 
 import type { LoggedContext } from '../logger/run-logged';
-import { nameOf } from './village';
+import { NameOf } from './village';
 
 const ENGINE = 'http://localhost:8888';
 
@@ -37,7 +37,7 @@ export interface HandOverResult {
 export async function handOver(ctx: LoggedContext, partner: string, item: string, amount: number): Promise<HandOverResult> {
     const me = ctx.sdk.getState()?.player;
     const there = await positionOf(partner);
-    if (!there) return { ok: false, gave: 0, message: `${nameOf(partner)} is not in the game right now.`, reason: 'partner_offline' };
+    if (!there) return { ok: false, gave: 0, message: `${NameOf(partner)} is not in the game right now.`, reason: 'partner_offline' };
     if (me && (me.level !== there.level || Math.max(Math.abs(me.worldX - there.x), Math.abs(me.worldZ - there.z)) > 3)) {
         await ctx.bot.walkTo(there.x, there.z, 2);
         // The partner may have moved while we walked: one more try.

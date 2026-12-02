@@ -17,7 +17,7 @@ import { Comms, type Message } from './comms';
 import { loadSpots } from './spots';
 import { checkAction, freeSlots, runAction, TOOLKITS, whereNow, type ActionCall, type ActionEnv, type DayNotes, type Role, type Trigger } from './toolkit';
 import { serveTrade } from './trade';
-import { appendDeal, dealLine, foldDeals, nameOf, readDealEvents, type DealEvent } from './village';
+import { appendDeal, dealLine, foldDeals, nameOf, NameOf, readDealEvents, type DealEvent } from './village';
 
 export interface Belief {
     about: string;
@@ -39,7 +39,8 @@ export interface Situation {
     trigger: Trigger;
     agent: string;
     role: Role;
-    where: { area: string | null; label: string | null; x: number; z: number } | null;
+    /** `spots`: the walkTo spots that count as being here (e.g. store and market in the square). */
+    where: { area: string | null; label: string | null; x: number; z: number; spots: string[] } | null;
     backpack: Record<string, number>;
     freeSlots: number;
     coins: number;
@@ -84,12 +85,13 @@ export interface AgentOptions {
 }
 
 function newsLine(ev: DealEvent, me: string): string {
-    const who = nameOf(ev.by);
+    const who = NameOf(ev.by);
     switch (ev.type) {
         case 'offer': return `${who} made you an offer (deal ${ev.deal}): to ${ev.side} ${ev.amount} ${ev.item} at ${ev.price} coins each.`;
         case 'answer': return ev.answer === 'counter' ? `${who} made a counter-offer in deal ${ev.deal}: ${ev.price} coins each.` : `${who} ${ev.answer === 'accept' ? 'accepted' : 'declined'} deal ${ev.deal}.`;
         case 'deliver': return `${who} delivered ${ev.amount} items in deal ${ev.deal}${ev.amount < ev.tried ? ` (wanted to deliver ${ev.tried})` : ''}.`;
         case 'pay': return `${who} paid ${ev.coins} coins in deal ${ev.deal}.`;
+        case 'attempt': return `${who} tried to ${ev.kind === 'deliver' ? 'deliver' : 'pay'} in deal ${ev.deal}, but the trade failed (${ev.message}).`;
         default: return `${who}: ${ev.type} in deal ${ev.deal}.`;
     }
 }
@@ -115,7 +117,13 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
     if (opts.replyBrain) {
         const rb = opts.replyBrain;
         comms.onMessage = (m) => {
-            if (/^\[Deal [A-Z]+\d+\]/.test(m.text)) return; // deal notices come from code; the deal itself waits for a checkpoint
+            // Found 2 Dec 2026 (run 0219): replies answering replies ping-ponged ("I'll pay at my next
+            // stop" / "Please pay at your next stop", 25 messages in a minute) until the daily limit.
+            // A reply is shown at the next stop like any message, but it gets no automatic reply.
+            if (m.kind === 'reply') {
+                ctx.log.event('reply', { from: m.from, message: m.text, reply: 'skipped', why: 'a reply is not answered by the reply step; it is shown at the next stop' });
+                return;
+            }
             replies = replies.then(async () => {
                 if (!current) return;
                 if (comms.sentToday >= 12) { ctx.log.event('reply', { from: m.from, message: m.text, reply: 'skipped', why: 'message limit for today reached' }); return; }
@@ -137,18 +145,21 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
         const p = comms.pendingTrade;
         if (!p) return;
         comms.pendingTrade = null;
-        const r = await ctx.activity('receiveTrade', { settings: { from: p.from } }, async () => {
+        const slots = freeSlots(ctx);
+        const r = await ctx.activity('receiveTrade', { settings: { from: p.from, freeSlots: slots } }, async () => {
             const res = await serveTrade(ctx, p.from);
             return { reason: res.ok ? 'traded' : 'failed', ...res };
         });
+        comms.lastServed.set(p.from, Date.now());
         const received = (r.received ?? {}) as Record<string, number>;
         const items = Object.entries(received).map(([n, c]) => `${c} ${n}`).join(', ');
         if (r.ok && items) {
             const deal = [...foldDeals(readDealEvents(ctx.run.dir)).values()].find(d => d.status === 'agreed' && (d.seller === p.from || d.buyer === p.from) && (d.seller === agent || d.buyer === agent));
             if (deal) appendDeal(ctx.run.dir, { type: 'received', deal: deal.id, day: dayNumber, by: agent, items: received });
-            notes.events.push(`${nameOf(p.from)} traded with you: you received ${items}${deal ? ` (deal ${deal.id})` : ''}.`);
+            notes.events.push(`${NameOf(p.from)} traded with you: you received ${items}${deal ? ` (deal ${deal.id})` : ''}.`);
         } else {
-            notes.events.push(`${nameOf(p.from)} tried to trade with you, but the trade did not complete (${r.message}).`);
+            const room = /inventory space/i.test(String(r.message)) ? ` You had ${slots} free backpack slots.` : '';
+            notes.events.push(`${NameOf(p.from)} tried to trade with you, but the trade did not complete (${r.message}).${room}`);
         }
     };
 
@@ -173,7 +184,7 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
                 trigger,
                 agent,
                 role,
-                where: where && { area: where.area, label: where.label, x: where.x, z: where.z },
+                where: where && { area: where.area, label: where.label, x: where.x, z: where.z, spots: Object.values(spots).filter(sp => where.area != null && sp.area === where.area).map(sp => sp.name) },
                 backpack,
                 freeSlots: freeSlots(ctx),
                 coins: backpack['Coins'] ?? 0,

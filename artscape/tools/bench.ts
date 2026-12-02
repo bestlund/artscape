@@ -93,10 +93,11 @@ function situation(sc: Scenario): Situation {
     const deals = foldDeals((sc.deals ?? []).map(ev));
     const backpack = sc.s.backpack ?? (sc.role === 'miner' ? { 'Coins': 300, 'Bronze pickaxe': 1 } : { 'Coins': 300, 'Hammer': 1 });
     return {
-        checkpoint: 1, trigger: 'start', agent: sc.agent, role: sc.role, where: null, backpack, freeSlots: 26,
+        checkpoint: 1, trigger: 'start', agent: sc.agent, role: sc.role, backpack, freeSlots: 26,
         coins: backpack['Coins'] ?? 0, bank: null, lastAction: null, day: { number: 1, of: 5, minute: 0.5, minutesLeft: 19.5 },
         deals: [...deals.values()].map(d => dealLine(d, sc.agent)), messages: [], news: [], messagesLeft: 12,
         ...sc.s,
+        where: sc.s.where ? { ...sc.s.where, spots: Object.values(spots).filter(sp => sp.area === sc.s.where!.area).map(sp => sp.name) } : null,
     } as Situation;
 }
 

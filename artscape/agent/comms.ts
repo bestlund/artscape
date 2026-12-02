@@ -1,23 +1,41 @@
-// What reaches an agent while it works: private messages (real in-game PMs), trade
-// requests from deal partners, and deal news from the shared ledger (village.ts).
+// What reaches an agent while it works: private messages, trade requests from deal
+// partners, and deal news from the shared ledger (village.ts).
+//
+// Private messages go through a mailbox file in the run folder, runs/<run>/messages.jsonl,
+// not through the game's private chat. Found 2 Dec 2026: the engine hands private messages
+// to a separate "friend server" (Environment.friend.enabled), which isn't running on our
+// local world, so every in-game PM was silently dropped; the game's chat filter also
+// changes the text ("Deal S1 agreed" arrived as "Deal *****reed", everything lower-cased).
+// The mailbox delivers the exact text, every time, and both sides log it.
 //
 // A watcher polls twice a second. It never acts in the game itself; it only collects
 // news and says when the running routine should stop early for a checkpoint:
 //   - a deal partner wants to trade (code then serves the trade: trade.ts),
 //   - someone made an offer or counter-offer that this agent must answer,
 //   - the reply step flagged a message for the next stop (agents.md section 6).
-// Plain messages don't stop the routine: the reply step (reply.ts) answers, ignores or
-// flags them in parallel, with its own small model call.
+// Plain messages don't stop the routine: the reply step (reply in loop.ts) answers,
+// ignores or flags them in parallel, with its own small model call.
 
 import fs from 'fs';
 import type { LoggedContext } from '../logger/run-logged';
 import { TRADE_REQUEST_CHAT_TYPE } from '../../sdk/types';
+import path from 'path';
 import { dealsFile, foldDeals, nameOf, readDealEvents, type DealEvent } from './village';
+
+export const mailFile = (runDir: string) => path.join(runDir, 'messages.jsonl');
+
+function readMail(runDir: string): { t: string; from: string; to: string; text: string; kind: string }[] {
+    const f = mailFile(runDir);
+    if (!fs.existsSync(f)) return [];
+    return fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l));
+}
 
 export interface Message {
     t: string;
     from: string;
     text: string;
+    /** 'message' (the message action) or 'reply' (sent by the reply step). */
+    kind?: string;
 }
 
 export const AGENTS = ['minera', 'minerb', 'smith'];
@@ -36,8 +54,11 @@ export class Comms {
     private dealNews: (DealEvent & { t: string })[] = [];
     /** A deal partner asked to trade (the request is answered by code). */
     pendingTrade: { from: string; at: number } | null = null;
+    /** When code last served a trade with each partner (ms). */
+    readonly lastServed = new Map<string, number>();
     private seenTradeIds = new Set<string>();
     private dealsSeen = 0;
+    private mailSeen = 0;
     private timer: ReturnType<typeof setInterval> | null = null;
     /** Called for every new message (the reply step). */
     onMessage: ((m: Message) => void) | null = null;
@@ -46,8 +67,8 @@ export class Comms {
     constructor(readonly ctx: LoggedContext, readonly runDir: string, readonly agent: string) {}
 
     start() {
-        // Everything already in the chat history or the ledger is old news.
-        this.ctx.sdk.getNewChat();
+        // Everything already in the mailbox, the trade requests or the ledger is old news.
+        this.mailSeen = readMail(this.runDir).length;
         for (const m of this.ctx.sdk.getChat({ types: [TRADE_REQUEST_CHAT_TYPE], limit: 100 })) this.seenTradeIds.add(this.msgId(m));
         this.dealsSeen = fs.existsSync(dealsFile(this.runDir)) ? readDealEvents(this.runDir).length : 0;
         this.timer = setInterval(() => this.poll(), 500);
@@ -64,13 +85,16 @@ export class Comms {
 
     private poll() {
         try {
-            // Private messages received (type 3; 7 = from a staff account).
-            for (const m of this.ctx.sdk.getNewChat({ types: [3, 7] })) {
-                const msg: Message = { t: new Date().toISOString(), from: agentId(m.sender), text: m.text };
+            // Private messages for us in the mailbox.
+            const mail = readMail(this.runDir);
+            for (const m of mail.slice(this.mailSeen)) {
+                if (m.to !== this.agent) continue;
+                const msg: Message = { t: m.t, from: m.from, text: m.text, kind: m.kind };
                 this.inbox.push(msg);
-                this.ctx.log.event('chat', { dir: 'in', from: msg.from, to: this.agent, text: msg.text, kind: 'private' });
+                this.ctx.log.event('chat', { dir: 'in', from: msg.from, to: this.agent, text: msg.text, kind: m.kind });
                 this.onMessage?.(msg);
             }
+            this.mailSeen = mail.length;
             // Trade requests: only from someone with an open deal with us.
             for (const m of this.ctx.sdk.getChat({ types: [TRADE_REQUEST_CHAT_TYPE], limit: 20 })) {
                 const id = this.msgId(m);
@@ -79,6 +103,12 @@ export class Comms {
                 const from = agentId(m.sender);
                 const open = [...foldDeals(readDealEvents(this.runDir)).values()]
                     .some(d => d.status === 'agreed' && ((d.seller === from && d.buyer === this.agent) || (d.buyer === from && d.seller === this.agent)));
+                // The SDK's trade call asks again every 8 s until it times out, so one hand-over
+                // can bring many requests. Serve a partner at most once per 30 s: a failed serve
+                // (e.g. no room in the backpack) would otherwise interrupt every routine all day.
+                const lastServed = this.lastServed.get(from) ?? 0;
+                if (Date.now() - lastServed < 30_000) continue;
+                if (this.pendingTrade?.from === from) continue;
                 this.ctx.log.event('trade.request', { from, accepted: open, why: open ? 'open deal with this agent' : 'no agreed deal with this agent' });
                 if (open) this.pendingTrade = { from, at: Date.now() };
             }
@@ -121,12 +151,16 @@ export class Comms {
         return out;
     }
 
-    /** Send a private message in the game. */
+    /**
+     * Send a private message (through the mailbox). Deal notices ('deal') are only logged:
+     * the other side already learns about every deal step from the ledger (its news).
+     */
     async send(to: string, text: string, kind: 'message' | 'reply' | 'deal'): Promise<boolean> {
-        const r = await this.ctx.sdk.dm(to, text);
-        const ok = r.length > 0 && r.every(x => x.success);
-        this.ctx.log.event('chat', { dir: 'out', from: this.agent, to, text, kind, ok });
-        if (kind !== 'deal') this.sentToday++;
-        return ok;
+        if (kind !== 'deal') {
+            fs.appendFileSync(mailFile(this.runDir), JSON.stringify({ t: new Date().toISOString(), from: this.agent, to, text, kind }) + String.fromCharCode(10));
+            this.sentToday++;
+        }
+        this.ctx.log.event('chat', { dir: 'out', from: this.agent, to, text, kind, ok: true });
+        return true;
     }
 }

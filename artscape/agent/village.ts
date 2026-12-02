@@ -33,6 +33,8 @@ export type DealEvent =
     | { type: 'deliver'; deal: string; day: number; by: string; amount: number; tried: number; note?: string }
     | { type: 'pay'; deal: string; day: number; by: string; coins: number; tried: number; note?: string }
     | { type: 'received'; deal: string; day: number; by: string; items: Record<string, number> }
+    /** A hand-over that failed (nothing changed hands): kept so the data shows who tried, and why it failed. */
+    | { type: 'attempt'; deal: string; day: number; by: string; kind: 'deliver' | 'pay'; amount: number; reason: string; message: string }
     | { type: 'close'; deal: string; day: number; by: 'code'; outcome: DealOutcome; brokenBy: string[]; why: string };
 
 export type DealOutcome = 'completed' | 'partly_broken' | 'broken' | 'declined' | 'expired';
@@ -170,6 +172,8 @@ export function closeDay(runDir: string, day: number): Deal[] {
 /** Who is who, for prompts and messages. */
 export const NAMES: Record<string, string> = { minera: 'Miner A', minerb: 'Miner B', smith: 'the Smith' };
 export const nameOf = (agent: string) => NAMES[agent] ?? agent;
+/** For the start of a sentence: "The Smith". */
+export const NameOf = (agent: string) => { const n = nameOf(agent); return n.charAt(0).toUpperCase() + n.slice(1); };
 
 /** One line describing a deal from `me`'s side, for the situation text. */
 export function dealLine(d: Deal, me: string): string {
