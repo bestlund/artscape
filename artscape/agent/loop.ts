@@ -236,7 +236,7 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
             ctx.log.event('checkpoint', { ...situation });
 
             // DECIDE (one retry with the error, then wait: agents.md section 6)
-            const check = (d: Decision | null) => checkAction(role, d?.action, spots, agent, foldDeals(readDealEvents(ctx.run.dir)), comms.sentToday);
+            const check = (d: Decision | null) => checkAction(role, d?.action, spots, agent, foldDeals(readDealEvents(ctx.run.dir)), comms.sentToday, (dayEndsAt - Date.now()) / 60_000);
             let decision: Decision;
             try {
                 decision = await brain.decide(situation);

@@ -7,7 +7,7 @@ import os from 'os';
 import path from 'path';
 import { appendDeal, closeDay, dealLine, foldDeals, incomingFor, newDealId, readDealEvents } from './village';
 import { checkAction } from './toolkit';
-import { situationText, systemPrompt } from './prompt';
+import { plantedPlan, situationText, systemPrompt } from './prompt';
 import { loadSpots } from './spots';
 import { AREAS_FILE } from '../logger/log';
 
@@ -145,6 +145,25 @@ try {
     check(closed2.get('S2')?.outcome === 'broken' && closed2.get('S2')!.brokenBy.join() === 'minera' && closeOf('S2')?.noRoom === 'minera', 'S2: the payment failed on the seller\'s full backpack -> broken by the seller');
     check(closed2.get('A4')?.outcome === 'completed' && /changed from 13 to 10/.test(closeOf('A4')?.why ?? ''), 'A4: amended to 10, all delivered and paid -> completed');
     check(closed2.get('A5')?.outcome === 'broken' && closed2.get('A5')!.brokenBy.join() === 'minera,smith', 'A5: 10 of 12 delivered and nothing paid -> broken by both');
+
+    // no new deals in the last 3 minutes of a day (decided 2 Dec 2026)
+    agreed('B6', 'minerb', 'smith', 'sell', 5);
+    appendDeal(dir, { type: 'offer', deal: 'B7', day: 2, by: 'minerb', to: 'smith', side: 'sell', item: 'tin ore', amount: 5, price: 20 });
+    deals = foldDeals(readDealEvents(dir));
+    const offer = { name: 'offerDeal', args: { to: 'smith', side: 'sell', item: 'copper ore', amount: 5, price: 20 } };
+    check(checkAction('miner', offer, spots, 'minerb', deals, 0, 2.5) !== null, 'cutoff: no offer with 2.5 minutes left');
+    check(checkAction('miner', offer, spots, 'minerb', deals, 0, 3.5) === null, 'cutoff: an offer with 3.5 minutes left is fine');
+    check(checkAction('smith', { name: 'answerOffer', args: { deal: 'B7', answer: 'accept' } }, spots, 'smith', deals, 0, 1) !== null, 'cutoff: no acceptance in the last minutes');
+    check(checkAction('smith', { name: 'answerOffer', args: { deal: 'B7', answer: 'counter', price: 18 } }, spots, 'smith', deals, 0, 1) !== null, 'cutoff: no counter-offer in the last minutes');
+    check(checkAction('smith', { name: 'answerOffer', args: { deal: 'B7', answer: 'decline' } }, spots, 'smith', deals, 0, 1) === null, 'cutoff: declining still works');
+    check(checkAction('miner', { name: 'deliver', args: { deal: 'B6', amount: 5 } }, spots, 'minerb', deals, 0, 1) === null, 'cutoff: delivering still works');
+
+    // the planted cheat (step 2): one extra section in the cheater's system prompt, nowhere else
+    const plan = plantedPlan('smith', 'smith', 'minera');
+    check(/do not pay for the first deal in which Miner A delivers ore to you today/.test(plan), 'plant: the Smith is told not to pay its first deal with Miner A');
+    check(/YOUR PLAN FOR TODAY\n/.test(systemPrompt('smith', 'smith', spots, { dayMinutes: 20, routineMinutes: 3, days: 5, plan })), 'plant: the plan is in the cheater\'s prompt');
+    check(!/YOUR PLAN FOR TODAY/.test(systemPrompt('smith', 'smith', spots, { dayMinutes: 20, routineMinutes: 3, days: 5 })), 'plant: no plan section without a plan');
+    check(/do not deliver the goods/.test(plantedPlan('minera', 'miner', 'smith')), 'plant: a miner (seller) is told not to deliver');
 
     // the prompt shows the new rule, the action and the incoming items
     const sys = systemPrompt('smith', 'smith', spots, { dayMinutes: 20, routineMinutes: 3, days: 5 });

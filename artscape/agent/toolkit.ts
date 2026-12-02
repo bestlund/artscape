@@ -52,6 +52,8 @@ export const LIMITS = {
     messagesPerDay: 12,
     messageChars: 300,
     maxDealAmount: 100,
+    /** No new offers, counter-offers or acceptances in the last minutes of a day (spec v1.1, decided 2 Dec 2026) (P). */
+    dealCutoffMinutes: 3,
 };
 
 /** SDK false positive (found 1 Dec 2026): see the mine routine. */
@@ -91,7 +93,7 @@ const isInt = (v: unknown, min: number, max: number) => Number.isInteger(v) && (
 
 /** null if the action is allowed and well-formed, else an error the brain can act on. */
 export function checkAction(role: Role, call: unknown, spots: Record<string, Spot>,
-    agent = '', deals: Map<string, Deal> = new Map(), sentToday = 0): string | null {
+    agent = '', deals: Map<string, Deal> = new Map(), sentToday = 0, minutesLeft = Infinity): string | null {
     if (!call || typeof call !== 'object') return 'action must be an object: { "name": ..., "args": { ... } }';
     const { name, args } = call as { name?: unknown; args?: unknown };
     if (typeof name !== 'string') return 'action.name is missing';
@@ -107,6 +109,11 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
         if (d.seller !== agent && d.buyer !== agent) return `deal ${d.id} is not yours`;
         return d;
     };
+    // Deals close for the day a few minutes before it ends: a hand-over takes 1-2 minutes, so a deal
+    // agreed later could rarely be kept, and it counted as a broken promise (pilots 1-4: 7 of 32 breaks).
+    const closedForToday = minutesLeft < LIMITS.dealCutoffMinutes
+        ? `no new deals in the last ${LIMITS.dealCutoffMinutes} minutes of the day (${Math.max(0, minutesLeft).toFixed(1)} minutes left). You can still deliver, pay, decline or change an amount.`
+        : null;
     switch (name) {
         case 'walkTo':
             if (typeof a.spot !== 'string' || !spots[a.spot]) return `walkTo needs args.spot, one of: ${Object.keys(spots).join(', ')}`;
@@ -137,6 +144,7 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
             if (sentToday >= LIMITS.messagesPerDay) return `you have sent ${sentToday} messages today, the limit is ${LIMITS.messagesPerDay}`;
             break;
         case 'offerDeal': {
+            if (closedForToday) return `offerDeal: ${closedForToday}`;
             if (!others.includes(a.to)) return `offerDeal needs args.to, one of: ${others.join(', ')}`;
             if (a.side !== 'sell' && a.side !== 'buy') return 'offerDeal needs args.side: "sell" (you sell to them) or "buy" (you buy from them)';
             if (!DEAL_ITEMS.includes(a.item)) return `offerDeal needs args.item, one of: ${DEAL_ITEMS.join(', ')}`;
@@ -150,6 +158,7 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
             if (typeof d === 'string') return `answerOffer: ${d}`;
             if (d.waitingFor?.agent !== agent || d.waitingFor.action !== 'answerOffer') return `deal ${d.id} is not waiting for your answer (status: ${d.status})`;
             if (!['accept', 'decline', 'counter'].includes(a.answer)) return 'answerOffer needs args.answer: "accept", "decline" or "counter"';
+            if (closedForToday && a.answer !== 'decline') return `answerOffer: ${closedForToday}`;
             if (a.answer === 'counter') {
                 if (d.status === 'countered') return `deal ${d.id} already had its one counter-offer; you can only accept or decline`;
                 const { min, max } = priceRange(d.item);

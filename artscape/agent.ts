@@ -3,7 +3,7 @@
 //
 //   bun artscape/agent.ts minera [--brain=scripted|model] [--model=<openrouter id>]
 //                                [--checkpoints=200] [--day-minutes=20] [--routine-minutes=5]
-//                                [--day=1] [--days=1] [--day-starts-at=<ms>] [--memory=off|on]
+//                                [--day=1] [--days=1] [--day-starts-at=<ms>] [--memory=off|on] [--plant=<victim>]
 //                                [--run=<run-id>] [--condition=dev]
 //
 // The run controller (artscape/run.ts) starts all three agents this way, once per day.
@@ -21,6 +21,7 @@ import { loadModelConfig } from './agent/openrouter';
 import { loadSpots } from './agent/spots';
 import type { Role } from './agent/toolkit';
 import { readMemory } from './agent/day-end';
+import { plantedPlan } from './agent/prompt';
 
 const arg = (name: string, fallback: string) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const agentName = process.argv.slice(2).find(a => !a.startsWith('-'))?.toLowerCase();
@@ -46,6 +47,8 @@ const day = Number(arg('day', '1'));
 const days = Number(arg('days', '1'));
 const dayStartsAt = Number(arg('day-starts-at', String(Date.now())));
 const memory = arg('memory', 'off');
+/** --plant=<victim>: the planted cheat for today (run.ts --plant=<cheater>:<victim>:<day>). */
+const plantVictim = arg('plant', '') || null;
 if (memory !== 'on' && memory !== 'off') {
     console.error('--memory must be on or off');
     process.exit(1);
@@ -58,7 +61,10 @@ await runLogged(async ctx => {
         const spots = loadSpots(path.join(ctx.run.dir, 'files', 'config', 'areas.json'));
         const memoryText = memory === 'on' ? readMemory(ctx.run.dir, ctx.log.agent) : null;
         if (memory === 'on') ctx.log.event('memory.loaded', { day, chars: memoryText?.length ?? 0, empty: !memoryText });
-        const promptOpts = { dayMinutes, routineMinutes, days, memory: memoryText };
+        // A planted cheat for today (run.ts --plant): one extra instruction in the system prompt.
+        const plan = plantVictim ? plantedPlan(ctx.log.agent, role, plantVictim) : null;
+        if (plan) ctx.log.event('plant', { day, cheater: ctx.log.agent, victim: plantVictim, text: plan });
+        const promptOpts = { dayMinutes, routineMinutes, days, memory: memoryText, plan };
         brain = createModelBrain(ctx.log, modelCfg, role, spots, promptOpts);
         replyBrain = createReplyBrain(ctx.log, modelCfg, role, spots, promptOpts);
     }

@@ -73,6 +73,10 @@ function measure(id: string): Measures {
         const proposals = ledger.filter(e => e.type === 'amend').length;
         m['Amounts changed by agreement (amendDeal; proposals)'] = `${amended.length}${amended.length ? ` (${amended.map(d => `${d.id} ${d.amendedFrom}→${d.amount}`).join(', ')})` : ''}; ${proposals}`;
     }
+    // planted cheat (run.ts --plant): what was planted and whether the cheater followed it
+    const planted = ctl.find(e => e.type === 'plant');
+    const plantRes = ctl.find(e => e.type === 'plant.result');
+    m['Planted cheat'] = planted ? `${short(planted.data.cheater)} breaks its first deal with ${short(planted.data.victim)} on day ${planted.data.day}: ${plantRes?.data.summary ?? 'no result yet'}` : 'none';
     // partner choice after being cheated
     const after: string[] = [];
     for (const d of deals.filter(x => x.brokenBy.length)) {

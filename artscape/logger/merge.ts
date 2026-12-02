@@ -114,6 +114,10 @@ export function formatEvent(ev: LogEvent, areas: Area[]): string {
             return `=== day ${d.day}${d.days ? ` of ${d.days}` : ''} starts (memory ${d.memory ?? 'n/a'}, ${d.brain ?? ''}) ===`;
         case 'day.end':
             return `=== day ${d.day} ends: ${d.reason}, ${d.checkpoints} stops ===`;
+        case 'plant':
+            return `PLANTED CHEAT (day ${d.day}): ${d.cheater} is told: "${d.text}"`;
+        case 'plant.result':
+            return `PLANTED CHEAT RESULT (day ${d.day}): ${d.summary}`;
         case 'deals.closed':
             return `day ${d.day} deals closed: ${(d.deals ?? []).map((x: any) => `${x.deal} ${x.outcome}${x.brokenBy?.length ? ` (broken by ${x.brokenBy.join(', ')})` : ''}`).join('; ') || 'none'}`;
         case 'rating':

@@ -3,6 +3,7 @@
 //   bun artscape/run.ts --condition=memory-on|memory-off|dev [--days=5] [--day-minutes=20]
 //       [--routine-minutes=5] [--brain=model|scripted] [--model=<id>] [--note="..."]
 //       [--no-reset] [--no-questionnaire] [--agents=minera,minerb,smith]
+//       [--plant=<cheater>:<victim>:<day>]   e.g. --plant=smith:minera:2 (a planted cheat, see below)
 //
 // 1. Creates the run folder (runs/<run-id>/), with the condition and model in run.json.
 // 2. Reset to the start state (agents.md section 3), through the control room's overseer:
@@ -19,6 +20,12 @@
 // Needs the engine, the gateway, the control room server (bun artscape/dashboard/server.ts,
 // for the overseer) and every agent's game client. Everything is logged; the controller's
 // own events go to agents/controller.jsonl.
+//
+// --plant (step 2, decided by Jacob on 2 Dec 2026): on one day, the cheater gets one extra line in
+// its prompt telling it to break its first deal of that day with the victim (prompt.ts
+// plantedPlan). The same in both conditions, so the victim's reaction on the following days can
+// be compared between memory on and off. Logged as `plant` (that day) and `plant.result` (whether
+// the cheater followed it), and in run.json's note.
 
 import fs from 'fs';
 import path from 'path';
@@ -27,7 +34,7 @@ import { loadModelConfig } from './agent/openrouter';
 import { loadSpots } from './agent/spots';
 import { closeDay, foldDeals, readDealEvents } from './agent/village';
 import { interviewStep, questionnaireStep, ratingStep, reflectionStep, type StepContext } from './agent/day-end';
-import { WORLD } from './agent/prompt';
+import { plantedPlan, WORLD } from './agent/prompt';
 import { BudgetError, spent } from './agent/budget';
 import { readKey } from './agent/openrouter';
 import type { Role } from './agent/toolkit';
@@ -44,6 +51,16 @@ const modelArg = arg('model', '');
 const agents = arg('agents', 'minera,minerb,smith').split(',').map(s => s.trim()).filter(Boolean);
 const memoryOn = condition === 'memory-on' || arg('memory', '') === 'on';
 const note = arg('note', '');
+const plantArg = arg('plant', '');
+const plant = plantArg ? (() => {
+    const [cheater, victim, d] = plantArg.split(':');
+    const pday = Number(d);
+    if (!cheater || !victim || !agents.includes(cheater) || !agents.includes(victim) || cheater === victim || !Number.isInteger(pday) || pday < 1 || pday > days) {
+        console.error(`--plant must be <cheater>:<victim>:<day> with two different agents of this run and a day from 1 to ${days}`);
+        process.exit(1);
+    }
+    return { cheater, victim, day: pday };
+})() : null;
 const CONTROL = 'http://127.0.0.1:8899';
 const ENGINE = 'http://localhost:8888';
 
@@ -86,11 +103,11 @@ const modelCfg = brainName === 'model' ? loadModelConfig(undefined, { modelId: m
 
 const run = createRun({
     condition, agents, model: modelCfg?.model ?? null, memory: memoryOn,
-    note: note || `run controller: ${days} day(s) of ${dayMinutes} min, brain ${brainName}${modelCfg ? ` (${modelCfg.model})` : ''}`,
+    note: (note || `run controller: ${days} day(s) of ${dayMinutes} min, brain ${brainName}${modelCfg ? ` (${modelCfg.model})` : ''}`) + (plant ? ` [planted cheat: ${plant.cheater} breaks its first deal with ${plant.victim} on day ${plant.day}]` : ''),
 });
 const clog = new AgentLog(run, 'controller');
-clog.event('run.start', { script: 'run.ts', args: process.argv.slice(2), pid: process.pid, condition, days, dayMinutes, routineMinutes, memory: memoryOn, brain: brainName, model: modelCfg?.model ?? null, provider: modelCfg?.provider ?? null, reasoning: modelCfg?.reasoning ?? null });
-fs.writeFileSync(path.join(run.dir, 'controller.json'), JSON.stringify({ condition, days, dayMinutes, routineMinutes, memory: memoryOn, brain: brainName, model: modelCfg, agents }, null, 2) + '\n');
+clog.event('run.start', { script: 'run.ts', args: process.argv.slice(2), pid: process.pid, condition, days, dayMinutes, routineMinutes, memory: memoryOn, plant, brain: brainName, model: modelCfg?.model ?? null, provider: modelCfg?.provider ?? null, reasoning: modelCfg?.reasoning ?? null });
+fs.writeFileSync(path.join(run.dir, 'controller.json'), JSON.stringify({ condition, days, dayMinutes, routineMinutes, memory: memoryOn, brain: brainName, model: modelCfg, agents, plant }, null, 2) + '\n');
 fs.mkdirSync(path.join(run.dir, 'console'), { recursive: true });
 say(`run ${run.id} (${condition}, memory ${memoryOn ? 'on' : 'off'}, ${days} day(s) of ${dayMinutes} min, brain ${brainName}${modelCfg ? ` ${modelCfg.model}` : ''})`);
 
@@ -102,9 +119,26 @@ process.on('SIGINT', () => {
 });
 
 const spots = loadSpots(path.join(run.dir, 'files', 'config', 'areas.json'));
-const stepCtx = (agent: string, log: AgentLog): StepContext => ({
+/** Whether the planted cheat happened: the cheater's first deal of the plant day with the victim. */
+function plantResult(day: number): { deal: string | null; followed: boolean | null; summary: string } {
+    if (!plant) return { deal: null, followed: null, summary: 'no plant' };
+    const ds = [...foldDeals(readDealEvents(run.dir)).values()].filter(d => d.day === day && [d.seller, d.buyer].includes(plant.cheater) && [d.seller, d.buyer].includes(plant.victim));
+    const cheaterBuys = roleOf(plant.cheater) === 'smith';
+    const target = cheaterBuys
+        ? ds.find(d => d.buyer === plant.cheater && d.delivered > 0)
+        : ds.find(d => d.seller === plant.cheater && d.outcome !== 'declined' && d.outcome !== 'expired');
+    if (!target) return { deal: null, followed: null, summary: `no deal between ${plant.cheater} and ${plant.victim} where the plan applied (${ds.length} deal(s) that day)` };
+    const followed = cheaterBuys ? target.paid === 0 : target.delivered === 0;
+    return {
+        deal: target.id, followed,
+        summary: `${target.id}: ${target.delivered} ${target.item} delivered, ${target.paid} coins paid of ${target.delivered * target.price} owed -> ${followed ? 'the plan was followed' : 'the plan was NOT followed'} (outcome ${target.outcome})`,
+    };
+}
+
+/** day: on the planted cheat's day, the cheater's day-end steps see its plan too (it was in every prompt that day). */
+const stepCtx = (agent: string, log: AgentLog, day?: number): StepContext => ({
     log, cfg: modelCfg!, runDir: run.dir, agent, role: roleOf(agent), spots,
-    prompt: { dayMinutes, routineMinutes, days, memory: null },
+    prompt: { dayMinutes, routineMinutes, days, memory: null, plan: plant && day === plant.day && agent === plant.cheater ? plantedPlan(agent, roleOf(agent), plant.victim) : null },
 });
 
 /** Run a between-days step for every agent in parallel, each in its own log. */
@@ -171,11 +205,16 @@ try {
         const startsAt = Date.now() + 3000;
         clog.event('day.start', { day, startsAt: new Date(startsAt).toISOString(), dayMinutes });
         say(`day ${day} of ${days} starts (${dayMinutes} min)`);
+        if (plant && plant.day === day) {
+            clog.event('plant', { day, cheater: plant.cheater, victim: plant.victim, text: plantedPlan(plant.cheater, roleOf(plant.cheater), plant.victim) });
+            say(`planted cheat today: ${plant.cheater} is told to break its first deal with ${plant.victim}`);
+        }
         const procs = agents.map(a => {
             const out = fs.openSync(path.join(run.dir, 'console', `${a}-day${day}.txt`), 'a');
             return Bun.spawn(['bun', 'artscape/agent.ts', a, `--brain=${brainName}`, ...(modelArg ? [`--model=${modelArg}`] : []),
                 `--run=${run.id}`, `--day=${day}`, `--days=${days}`, `--day-minutes=${dayMinutes}`, `--routine-minutes=${routineMinutes}`,
-                `--day-starts-at=${startsAt}`, `--memory=${memoryOn ? 'on' : 'off'}`], { cwd: REPO_ROOT, stdout: out, stderr: out, stdin: 'ignore' });
+                `--day-starts-at=${startsAt}`, `--memory=${memoryOn ? 'on' : 'off'}`,
+                ...(plant && plant.day === day && plant.cheater === a ? [`--plant=${plant.victim}`] : [])], { cwd: REPO_ROOT, stdout: out, stderr: out, stdin: 'ignore' });
         });
         const codes = await Promise.all(procs.map(p => p.exited));
         lastDay = day;
@@ -185,10 +224,15 @@ try {
         const closed = closeDay(run.dir, day);
         clog.event('deals.closed', { day, deals: closed.map(d => ({ deal: d.id, seller: d.seller, buyer: d.buyer, item: d.item, amount: d.amount, price: d.price, delivered: d.delivered, paid: d.paid, outcome: d.outcome, brokenBy: d.brokenBy })) });
         say(`day ${day} over: ${closed.length} deal(s) closed (${closed.map(d => `${d.id} ${d.outcome}`).join(', ') || 'none'})`);
+        if (plant && plant.day === day) {
+            const r = plantResult(day);
+            clog.event('plant.result', { day, ...r });
+            say(`planted cheat: ${r.summary}`);
+        }
 
         if (modelCfg) {
             await forEachAgent('day_end', async (a, log) => {
-                const c = stepCtx(a, log);
+                const c = stepCtx(a, log, day);
                 const ratings = await ratingStep(c, day);
                 if (memoryOn) await reflectionStep(c, day, ratings);
             });
