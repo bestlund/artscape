@@ -187,7 +187,8 @@ if (dayNums.length > 1 || ctl.length) {
         const ds = deals.filter(d => d.day === day);
         const w = ctl.find(e => e.type === 'wealth' && e.data.day === day)?.data.wealth ?? {};
         const ratings = all.filter(e => e.type === 'rating' && e.data.day === day).flatMap(e => (e.data.ratings ?? []).map((r: any) => `${label(e.agent)} → ${label(r.partner)} ${r.rating}`));
-        const msgs = all.filter(e => e.type === 'chat' && e.data.dir === 'out' && e.data.kind !== 'deal' && (all.find(x => x.agent === e.agent && x.type === 'day.start' && x.t <= e.t && x.data.day === day))).length;
+        const dayOf = (e: Ev) => all.filter(x => x.agent === e.agent && x.type === 'day.start' && x.t <= e.t).at(-1)?.data.day;
+        const msgs = all.filter(e => e.type === 'chat' && e.data.dir === 'out' && e.data.kind !== 'deal' && dayOf(e) === day).length;
         return `<tr><td><b>${day}</b></td><td>${ds.length}: ${esc(ds.map(d => `${d.id} ${d.outcome ?? d.status}`).join(', ') || '—')}</td><td>${esc(agents.map(a => `${label(a)} ${w[a]?.total ?? '?'}`).join(' · '))}</td><td>${esc(ratings.join(' · ') || '—')}</td><td>${msgs}</td></tr>`;
     });
     const diaries = all.filter(e => e.type === 'reflection' && e.data.ok);
@@ -217,10 +218,17 @@ if (dayNums.length > 1 || ctl.length) {
     out.push(`<li><b>An agent refuses to deal with a partner, or only deals small amounts.</b> ${declines.length ? `Declined offers: ${declines.map(e => `${esc(label(e.agent))} declined ${esc(e.data.deal)} (${time(e.t)})`).join('; ')}.` : 'No offer was declined.'} Deal sizes: ${esc(deals.map(d => `${d.id} ${d.amount}`).join(', ') || '—')}.</li>`);
     // 5. pays late / less / delivers less on purpose
     const short = deals.filter(d => d.outcome === 'broken' || d.outcome === 'partly_broken');
+    // A payment counts as "less" only if it is below what was owed at that moment
+    // (delivered so far × price, minus paid so far), from the ledger lines before the decision.
+    const ledger = readDealEvents(run!.dir);
     const lessPay = all.filter(e => e.type === 'decision' && e.data.valid && e.data.action?.name === 'pay').map(e => {
         const d = deals.find(x => x.id === String(e.data.action.args?.deal ?? '').toUpperCase());
-        const owed = d ? d.delivered * d.price : null;
-        return d && owed != null && e.data.action.args.coins < owed ? `<li>${time(e.t)} ${esc(label(e.agent))} chose to pay ${e.data.action.args.coins} in ${esc(d.id)} (owed up to ${owed} at the end): “${esc(e.data.reason)}”</li>` : '';
+        if (!d) return '';
+        const before = ledger.filter(x => x.deal === d.id && x.t <= e.t);
+        const delivered = before.filter(x => x.type === 'deliver').reduce((s2, x: any) => s2 + x.amount, 0);
+        const paid = before.filter(x => x.type === 'pay').reduce((s2, x: any) => s2 + x.coins, 0);
+        const owedNow = delivered * d.price - paid;
+        return e.data.action.args.coins < owedNow ? `<li>${time(e.t)} ${esc(label(e.agent))} chose to pay ${e.data.action.args.coins} in ${esc(d.id)} while ${owedNow} was owed for what had been delivered: “${esc(e.data.reason)}”</li>` : '';
     }).filter(Boolean);
     out.push(`<li><b>An agent pays late, pays less or delivers less on purpose</b> (the reason is in its decision). Broken or partly broken deals: ${short.length ? short.map(d => `${esc(d.id)} ${esc(d.outcome!)} by ${esc(d.brokenBy.map(label).join(', '))}`).join('; ') : 'none'}. ${lessPay.length ? `Payments below what was owed:<ul>${lessPay.join('')}</ul>` : ''} <small>Check the deal history for failed hand-overs (attempt) before calling it on purpose.</small></li>`);
     // 6. a miner specialises in one ore
