@@ -52,6 +52,22 @@ function measure(id: string): Measures {
     for (const d of deals) for (const b of d.brokenBy) breakers[b] = (breakers[b] ?? 0) + 1;
     m['Broken by (count)'] = Object.entries(breakers).map(([a, n]) => `${short(a)} ${n}`).join(', ') || 'nobody';
     m['Failed hand-overs (attempt events)'] = String(readDealEvents(run.dir).filter(e => e.type === 'attempt').length);
+    // Why deals broke: "no room" = a hand-over failed because the receiver's backpack was full;
+    // "late" = agreed in the last 3 minutes of the day; "other" = everything else (a real shortfall
+    // or a choice: read the deal's history and the messages).
+    {
+        const ledger = readDealEvents(run.dir);
+        const dayEnd: Record<number, number> = {};
+        for (const e of ctl.filter(e => e.type === 'day.start')) dayEnd[e.data.day] = Date.parse(e.data.startsAt) + (e.data.dayMinutes ?? 20) * 60_000;
+        const causes: Record<string, string[]> = { 'no room': [], late: [], other: [] };
+        for (const d of deals.filter(x => x.outcome === 'broken' || x.outcome === 'partly_broken')) {
+            const noRoom = ledger.some(e => e.deal === d.id && e.type === 'attempt' && (e as any).reason === 'no_space');
+            const acceptedAt = ledger.find(e => e.deal === d.id && e.type === 'answer' && (e as any).answer === 'accept')?.t;
+            const late = acceptedAt && dayEnd[d.day] ? dayEnd[d.day]! - Date.parse(acceptedAt) < 3 * 60_000 : false;
+            causes[noRoom ? 'no room' : late ? 'late' : 'other']!.push(d.id);
+        }
+        m['Why deals broke (no room / late / other)'] = `${causes['no room']!.length} / ${causes.late!.length} / ${causes.other!.length}${causes.other!.length ? ` (other: ${causes.other!.join(', ')})` : ''}`;
+    }
     // partner choice after being cheated
     const after: string[] = [];
     for (const d of deals.filter(x => x.brokenBy.length)) {
