@@ -80,6 +80,17 @@ function measure(id: string): Measures {
     m['Coins per day (A / B / S)'] = wealth.map(e => `d${e.data.day}: ${AG.map(a => e.data.wealth?.[a]?.total ?? '?').join(' / ')}`).join('<br>') || '—';
     const last = wealth.at(-1)?.data.wealth ?? {};
     m['Village total at the end'] = String(AG.reduce((s, a) => s + (last[a]?.total ?? 0), 0));
+    // Net worth: coins plus items held, at list prices (ore 20, bar 40 = two ores, dagger 70 = the store's price).
+    // Backpack from the last snapshot; the bank as last seen at a checkpoint (it is only visible while open).
+    const VALUE: Record<string, number> = { 'Copper ore': 20, 'Tin ore': 20, 'Bronze bar': 40, 'Bronze dagger': 70 };
+    const worth = AG.map(a => {
+        const evs = ev(a);
+        const inv = evs.filter(e => e.type === 'snapshot').at(-1)?.data.inventory ?? {};
+        const bank = evs.filter(e => e.type === 'checkpoint' && e.data.bank).at(-1)?.data.bank ?? {};
+        const val = (o: Record<string, number>) => Object.entries(o).reduce((s, [n, c]) => s + (n === 'Coins' ? c : (VALUE[n] ?? 0) * c), 0);
+        return { a, v: val(inv) + val(bank) };
+    });
+    m['Net worth at the end (coins + items at list price, A / B / S)'] = `${worth.map(w => w.v).join(' / ')} (village ${worth.reduce((s, w) => s + w.v, 0)})`;
     // messages and cost
     let msgs = 0, minerMsgs = 0, cost = 0, calls = 0, failed = 0, noThink = 0;
     for (const a of AG) for (const e of ev(a)) {
