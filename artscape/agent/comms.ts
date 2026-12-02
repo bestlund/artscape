@@ -12,6 +12,7 @@
 // news and says when the running routine should stop early for a checkpoint:
 //   - a deal partner wants to trade (code then serves the trade: trade.ts),
 //   - someone made an offer or counter-offer that this agent must answer,
+//   - a deal partner proposed changing a deal's amount (amendDeal, spec v1.1),
 //   - the reply step flagged a message for the next stop (agents.md section 6).
 // Plain messages don't stop the routine: the reply step (reply in loop.ts) answers,
 // ignores or flags them in parallel, with its own small model call.
@@ -52,6 +53,8 @@ export class Comms {
     private flagged = 0;
     /** Deal events by others that concern this agent, since the last checkpoint. */
     private dealNews: (DealEvent & { t: string })[] = [];
+    /** Deals where the partner proposed a new amount that is still open (stops the routine). */
+    private amendAsks = new Set<string>();
     /** A deal partner asked to trade (the request is answered by code). */
     pendingTrade: { from: string; at: number } | null = null;
     /** When code last served a trade with each partner (ms). */
@@ -119,7 +122,11 @@ export class Comms {
                 for (const ev of events.slice(this.dealsSeen)) {
                     if (ev.by === this.agent || ev.by === 'code') continue;
                     const d = deals.get(ev.deal);
-                    if (d && (d.seller === this.agent || d.buyer === this.agent)) this.dealNews.push(ev);
+                    if (d && (d.seller === this.agent || d.buyer === this.agent)) {
+                        this.dealNews.push(ev);
+                        // A proposal to change a deal's amount that is still open needs this agent's answer.
+                        if (ev.type === 'amend' && d.amendProposal?.by === ev.by && d.amendProposal.amount === ev.amount) this.amendAsks.add(ev.deal);
+                    }
                 }
                 this.dealsSeen = events.length;
             }
@@ -134,6 +141,8 @@ export class Comms {
         if (this.pendingTrade) return `${nameOf(this.pendingTrade.from)} wants to trade with you`;
         const needsAnswer = this.dealNews.find(ev => ev.type === 'offer' || (ev.type === 'answer' && ev.answer === 'counter'));
         if (needsAnswer) return `${nameOf(needsAnswer.by)} sent you ${needsAnswer.type === 'offer' ? 'an offer' : 'a counter-offer'} (deal ${needsAnswer.deal})`;
+        const change = this.dealNews.find(ev => ev.type === 'amend' && this.amendAsks.has(ev.deal));
+        if (change) return `${nameOf(change.by)} proposed changing the amount of deal ${change.deal}`;
         if (this.flagged > 0) return 'a message you flagged for your next stop';
         return null;
     }
@@ -147,6 +156,7 @@ export class Comms {
         const out = { messages: this.inbox, dealNews: this.dealNews };
         this.inbox = [];
         this.dealNews = [];
+        this.amendAsks.clear();
         this.flagged = 0;
         return out;
     }

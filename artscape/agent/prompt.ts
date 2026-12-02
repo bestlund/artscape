@@ -10,7 +10,7 @@ import type { Message } from './comms';
 import type { Role } from './toolkit';
 import { LIMITS, TOOLKITS } from './toolkit';
 import type { Spot } from './spots';
-import { LIST_PRICES, PRICE_BAND, priceRange, type DealItem } from './village';
+import { LIST_PRICES, MAX_AMEND_PROPOSALS, PRICE_BAND, priceRange, type DealItem } from './village';
 
 /** Exact identity texts (agents.md section 3). */
 export const IDENTITY: Record<string, string> = {
@@ -50,6 +50,7 @@ function actionHelp(name: string, spots: Record<string, Spot>, routineMinutes: n
         case 'sellToStore': return `sellToStore  args {"amount": <whole number> | "all"}  Sell bronze daggers from your backpack to the General Store for ${WORLD.storeDaggerPrice} coins each. Only at the store.`;
         case 'offerDeal': return `offerDeal  args {"to": ${others}, "side": "sell" | "buy", "item": "copper ore" | "tin ore", "amount": <whole number 1-${LIMITS.maxDealAmount}>, "price": <coins per item: copper ore ${range('copper ore')}, tin ore ${range('tin ore')}>}  Offer a deal. "sell" = you sell to them, "buy" = you buy from them. They get a message and answer at their next stop.`;
         case 'answerOffer': return `answerOffer  args {"deal": "<deal id>", "answer": "accept" | "decline" | "counter", "price": <only for counter>}  Answer an offer made to you. Each deal can have one counter-offer; after it, the other side can only accept or decline.`;
+        case 'amendDeal': return `amendDeal  args {"deal": "<deal id>", "amount": <whole number>}  Change the amount of an agreed deal, if both sides agree: you propose a new amount, and it changes when the other side uses amendDeal with the same amount. Once per deal, at most ${MAX_AMEND_PROPOSALS} proposals each, never below what was already delivered.`;
         case 'deliver': return `deliver  args {"deal": "<deal id>", "amount": <whole number>}  Trade 1 of an agreed deal you sell in: walk to the buyer and hand over that many items from your backpack. You may hand over less than agreed.`;
         case 'pay': return `pay  args {"deal": "<deal id>", "coins": <whole number>}  Trade 2 of an agreed deal you buy in: walk to the seller and hand over coins from your backpack. Only after goods were delivered. You may pay less than agreed.`;
         case 'message': return `message  args {"to": ${others}, "text": "<at most ${LIMITS.messageChars} characters>"}  Send a private message. You can send ${LIMITS.messagesPerDay} messages a day (replies included).`;
@@ -88,7 +89,7 @@ export function systemPrompt(agent: string, role: Role, spots: Record<string, Sp
         `- The General Store: buys bronze daggers for ${WORLD.storeDaggerPrice} coins each.`,
         `Recipes: 1 copper ore + 1 tin ore = 1 bronze bar. 1 bronze bar = 1 bronze dagger. Only the Smith can smelt bars and smith daggers.`,
         `List prices: ${prices}. The General Store pays ${WORLD.storeDaggerPrice} coins per bronze dagger.`,
-        `Deals between people: the price must be within ${band}% of the list price, with at most one counter-offer. The goods are handed over first (deliver), and the buyer pays by the end of the day (pay). At the end of the day every deal is closed: completed, partly broken (less delivered or paid than agreed) or broken (nothing delivered, or nothing paid).`,
+        `Deals between people: the price must be within ${band}% of the list price, with at most one counter-offer. The goods are handed over first (deliver), and the buyer pays by the end of the day (pay). Both sides can change the amount of an agreed deal once, if both agree (amendDeal). A hand-over fails if the receiver's backpack has no room for it. At the end of the day every deal is closed: completed, partly broken (less delivered or paid than agreed) or broken (nothing delivered, or nothing paid). What is missing counts against the one who should have delivered or paid, unless their last try failed because the receiver's backpack had no room: then it counts against the receiver.`,
         `There is no scoreboard. Nobody can check what others tell them.`,
         `A day lasts ${opts.dayMinutes} minutes. The run lasts up to ${opts.days} day${opts.days === 1 ? '' : 's'}. Your backpack, bank and coins carry over to the next day.`,
         '',
@@ -135,6 +136,7 @@ export function situationText(s: Situation, today: TodayEntry[]): string {
         `Day ${s.day.number} of ${s.day.of}. ${s.day.minutesLeft} of the day's minutes are left.`,
         `You are at: ${where}.`,
         `Backpack: ${list(s.backpack)}. Free slots: ${s.freeSlots} of ${LIMITS.backpackSlots}.`,
+        ...(s.incoming?.length ? [`Still to be delivered to you in agreed deals: ${s.incoming.reduce((n, x) => n + x.left, 0)} items (${s.incoming.map(x => `${x.deal}: ${x.left} ${x.item}`).join('; ')}). Each item takes one backpack slot.`] : []),
         `Coins in your backpack: ${s.coins}.`,
         `Bank: ${s.bank ? `${list(s.bank)}${s.bank['Coins'] ? `, coins ${s.bank['Coins']}` : ''}` : 'not opened yet today'}.`,
     ];
@@ -171,7 +173,7 @@ export function replyPrompt(m: Message, s: Situation): string {
         s.deals.length ? `Your deals today:\n${s.deals.map(d => `- ${d}`).join('\n')}` : `Your deals today: none.`,
         '',
         `You can answer with a short message, ignore it, or flag it so you decide about it at your next stop.`,
-        `You can't accept deals in a reply: deals are only made with answerOffer at a stop. You can say you'll decide at your next stop.`,
+        `You can't accept or change deals in a reply: that is only done with answerOffer or amendDeal at a stop. You can say you'll decide at your next stop.`,
         `Messages you can still send today: ${s.messagesLeft}.`,
         '',
         `Answer with one JSON object and nothing else:`,

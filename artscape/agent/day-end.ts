@@ -73,7 +73,10 @@ function dealsOfDay(runDir: string, agent: string, day: number): Deal[] {
 
 function closedLine(d: Deal, agent: string): string {
     const side = d.seller === agent ? `you sold to ${nameOf(d.buyer)}` : `you bought from ${nameOf(d.seller)}`;
-    return `Deal ${d.id}: ${side} ${d.amount} ${d.item} at ${d.price} coins each (${total(d)} agreed). Delivered ${d.delivered}, paid ${d.paid}. Outcome: ${(d.outcome ?? d.status).replace('_', ' ')}${d.brokenBy.length ? `, broken by ${d.brokenBy.map(b => b === agent ? 'you' : nameOf(b)).join(' and ')}` : ''}.`;
+    const close = d.events.find(e => e.type === 'close') as { noRoom?: string } | undefined;
+    const room = close?.noRoom ? ` (the last hand-over failed because ${close.noRoom === agent ? 'your' : `${nameOf(close.noRoom)}'s`} backpack had no room)` : '';
+    const changed = d.amendedFrom != null ? ` (changed from ${d.amendedFrom} by agreement)` : '';
+    return `Deal ${d.id}: ${side} ${d.amount} ${d.item}${changed} at ${d.price} coins each (${total(d)} agreed). Delivered ${d.delivered}, paid ${d.paid}. Outcome: ${(d.outcome ?? d.status).replace('_', ' ')}${d.brokenBy.length ? `, broken by ${d.brokenBy.map(b => b === agent ? 'you' : nameOf(b)).join(' and ')}` : ''}${room}.`;
 }
 
 export interface StepContext {

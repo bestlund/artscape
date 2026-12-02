@@ -15,7 +15,7 @@ import type { Comms } from './comms';
 import { AGENTS } from './comms';
 import { handOver } from './trade';
 import {
-    appendDeal, DEAL_ITEMS, foldDeals, nameOf, NameOf, newDealId, priceRange, readDealEvents, total,
+    appendDeal, DEAL_ITEMS, foldDeals, MAX_AMEND_PROPOSALS, nameOf, NameOf, newDealId, priceRange, readDealEvents, total,
     type Deal, type DealItem,
 } from './village';
 
@@ -38,8 +38,8 @@ export interface ActionResult {
 
 /** Per role (agents.md section 3). Enforced in code. */
 export const TOOLKITS: Record<Role, string[]> = {
-    miner: ['walkTo', 'bank', 'mine', 'offerDeal', 'answerOffer', 'deliver', 'pay', 'message', 'wait'],
-    smith: ['walkTo', 'bank', 'smelt', 'smith', 'sellToStore', 'offerDeal', 'answerOffer', 'deliver', 'pay', 'message', 'wait'],
+    miner: ['walkTo', 'bank', 'mine', 'offerDeal', 'answerOffer', 'amendDeal', 'deliver', 'pay', 'message', 'wait'],
+    smith: ['walkTo', 'bank', 'smelt', 'smith', 'sellToStore', 'offerDeal', 'answerOffer', 'amendDeal', 'deliver', 'pay', 'message', 'wait'],
 };
 const ALL_ACTIONS = new Set([...TOOLKITS.miner, ...TOOLKITS.smith]);
 
@@ -156,6 +156,19 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
                 if (!isInt(a.price, min, max)) return `a counter-offer needs args.price per item, a whole number from ${min} to ${max}`;
                 if (a.price === d.price) return `the counter-offer price is the same as the offer (${d.price}); accept instead`;
             }
+            break;
+        }
+        case 'amendDeal': {
+            const d = dealOf(a.deal);
+            if (typeof d === 'string') return `amendDeal: ${d}`;
+            if (d.status !== 'agreed') return `only an agreed, open deal can be changed (deal ${d.id}: ${d.status}${d.outcome ? `, ${d.outcome}` : ''})`;
+            if (d.amendedFrom != null) return `the amount of deal ${d.id} was already changed once (from ${d.amendedFrom} to ${d.amount}); it can't change again`;
+            const min = Math.max(1, d.delivered);
+            if (!isInt(a.amount, min, LIMITS.maxDealAmount)) return `amendDeal needs args.amount, a whole number from ${min} to ${LIMITS.maxDealAmount}${d.delivered ? ` (${d.delivered} already delivered in deal ${d.id})` : ''}`;
+            if (a.amount === d.amount) return `deal ${d.id} is already for ${d.amount}`;
+            const other = d.seller === agent ? d.buyer : d.seller;
+            if (d.amendProposal?.by === agent && d.amendProposal.amount === a.amount) return `you already proposed ${a.amount} in deal ${d.id}; it changes when ${nameOf(other)} agrees`;
+            if ((d.amendProposals[agent] ?? 0) >= MAX_AMEND_PROPOSALS) return `you have already proposed a change ${MAX_AMEND_PROPOSALS} times in deal ${d.id}`;
             break;
         }
         case 'deliver': {
@@ -481,6 +494,26 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
             return { ok: true, trigger: 'routine_done', summary };
         }
 
+        case 'amendDeal': {
+            const deals = foldDeals(readDealEvents(env.runDir));
+            const d = deals.get(String(a.deal).trim().toUpperCase())!;
+            const other = d.seller === env.agent ? d.buyer : d.seller;
+            const amount = a.amount as number;
+            const step = d.amendProposal != null && d.amendProposal.by !== env.agent && d.amendProposal.amount === amount ? 'agree' : 'propose';
+            appendDeal(env.runDir, { type: 'amend', deal: d.id, day: env.day, by: env.agent, amount, step });
+            ctx.log.event('deal', { deal: d.id, event: 'amend', step, amount, from: d.amount, with: other });
+            const text = step === 'agree'
+                ? `[Deal ${d.id}] ${NameOf(env.agent)} agrees: the deal is now for ${amount} ${d.item} (was ${d.amount}).`
+                : `[Deal ${d.id}] ${NameOf(env.agent)} proposes changing the amount to ${amount} ${d.item} (now ${d.amount}). To agree, use amendDeal with amount ${amount}.`;
+            await env.comms?.send(other, text, 'deal');
+            return {
+                ok: true, trigger: 'routine_done',
+                summary: step === 'agree'
+                    ? `Deal ${d.id} is now for ${amount} ${d.item} (was ${d.amount}): you and ${nameOf(other)} agreed.`
+                    : `You proposed changing deal ${d.id} to ${amount} ${d.item} (now ${d.amount}). It changes when ${nameOf(other)} agrees.`,
+            };
+        }
+
         case 'deliver':
         case 'pay': {
             const deals = foldDeals(readDealEvents(env.runDir));
@@ -505,7 +538,10 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
                     appendDeal(env.runDir, { type: 'attempt', deal: d.id, day: env.day, by: env.agent, kind: isDeliver ? 'deliver' : 'pay', amount: tried, reason: r.reason, message: r.message });
                 }
                 const short = tried < amount ? ` (you had only ${inBackpack} in your backpack)` : '';
-                if (!r.ok) return { reason: r.reason, ok: false, trigger: 'routine_failed', summary: `The trade with ${nameOf(partner)} did not happen: ${r.message}${short}` };
+                const room = r.reason !== 'no_space' ? ''
+                    : /^other player/i.test(String(r.message).trim()) ? ` ${NameOf(partner)}'s backpack has no room for ${tried} ${item}.`
+                    : ` Your own backpack had no room for what ${nameOf(partner)} put in the trade.`;
+                if (!r.ok) return { reason: r.reason, ok: false, trigger: 'routine_failed', summary: `The trade with ${nameOf(partner)} did not happen: ${r.message}${short}${room}` };
                 return {
                     reason: 'traded', ok: true, trigger: 'routine_done',
                     summary: isDeliver

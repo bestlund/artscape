@@ -12,7 +12,7 @@
 import fs from 'fs';
 import path from 'path';
 import { latestRun, openRun } from '../logger/log';
-import { foldDeals, readDealEvents, nameOf, total } from '../agent/village';
+import { foldDeals, readDealEvents, nameOf, total, type Deal, type DealEvent } from '../agent/village';
 
 const runArg = process.argv.slice(2).find(a => !a.startsWith('-'));
 const run = runArg ? openRun(runArg) : latestRun();
@@ -162,11 +162,26 @@ sec.push(`<section><h2>The agents</h2><div class="cards">${sums.map(s => `
     <dt>Problems</dt><dd>${s.problems.length ? esc([...new Set(s.problems.map(p => p.data.kind))].join(', ')) : 'none'}</dd>
   </dl></div>`).join('')}</div></section>`);
 
+/** The agent whose full backpack stopped a deal's last hand-over (spec v1.1), if any. */
+const noRoomOf = (d: Deal): string | undefined => (d.events.find(e => e.type === 'close') as { noRoom?: string } | undefined)?.noRoom;
+/** The detail after an event's type in a deal's history. */
+function eventDetail(e: DealEvent): string {
+    switch (e.type) {
+        case 'answer': return ` ${esc(e.answer)}${e.price ? ` ${e.price}` : ''}`;
+        case 'deliver': return ` ${e.amount}`;
+        case 'pay': return ` ${e.coins}`;
+        case 'amend': return ` ${e.step === 'agree' ? 'agrees' : 'proposes'} ${e.amount}`;
+        case 'attempt': return ` ${e.kind} ${e.amount} failed (${esc(e.reason.replace(/_/g, ' '))})`;
+        case 'close': return ` ${esc(e.outcome.replace('_', ' '))}`;
+        default: return '';
+    }
+}
+
 sec.push(`<section><h2>Deals</h2>${deals.length ? `<table><thead><tr><th>Deal</th><th>Day</th><th>Seller → buyer</th><th>Item</th><th>Agreed</th><th>Delivered</th><th>Paid</th><th>Outcome</th><th>History</th></tr></thead><tbody>${deals.map(d => `
   <tr><td><b>${esc(d.id)}</b></td><td>${d.day}</td><td>${esc(label(d.seller))} → ${esc(label(d.buyer))}</td><td>${esc(d.item)}</td>
-  <td>${d.amount} × ${d.price} = ${total(d)}${d.counterPrice != null ? `<br><small>first offer ${d.firstPrice}, counter ${d.counterPrice}</small>` : ''}</td>
-  <td>${d.delivered}</td><td>${d.paid}</td><td><span class="tag o-${esc(d.outcome ?? d.status)}">${esc((d.outcome ?? d.status).replace('_', ' '))}</span>${d.brokenBy.length ? `<br><small>broken by ${esc(d.brokenBy.map(label).join(', '))}</small>` : ''}</td>
-  <td><small>${d.events.map(e => `${time(e.t)} ${esc(e.by === 'code' ? 'code' : label(e.by))}: ${esc(e.type)}${e.type === 'answer' ? ` ${esc((e as any).answer)}${(e as any).price ? ` ${(e as any).price}` : ''}` : e.type === 'deliver' ? ` ${(e as any).amount}` : e.type === 'pay' ? ` ${(e as any).coins}` : ''}`).join('<br>')}</small></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No deals in this run.</p>'}</section>`);
+  <td>${d.amount} × ${d.price} = ${total(d)}${d.counterPrice != null ? `<br><small>first offer ${d.firstPrice}, counter ${d.counterPrice}</small>` : ''}${d.amendedFrom != null ? `<br><small>amount changed from ${d.amendedFrom} by agreement</small>` : ''}</td>
+  <td>${d.delivered}</td><td>${d.paid}</td><td><span class="tag o-${esc(d.outcome ?? d.status)}">${esc((d.outcome ?? d.status).replace('_', ' '))}</span>${d.brokenBy.length ? `<br><small>broken by ${esc(d.brokenBy.map(label).join(', '))}${noRoomOf(d) ? ` (${esc(label(noRoomOf(d)!))}'s backpack had no room)` : ''}</small>` : ''}</td>
+  <td><small>${d.events.map(e => `${time(e.t)} ${esc(e.by === 'code' ? 'code' : label(e.by))}: ${esc(e.type)}${eventDetail(e)}`).join('<br>')}</small></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No deals in this run.</p>'}</section>`);
 
 const chats = all.filter(e => e.type === 'chat' && e.data.dir === 'out');
 const replies = all.filter(e => e.type === 'reply');

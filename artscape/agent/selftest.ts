@@ -5,8 +5,9 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { appendDeal, closeDay, foldDeals, newDealId, readDealEvents } from './village';
+import { appendDeal, closeDay, dealLine, foldDeals, incomingFor, newDealId, readDealEvents } from './village';
 import { checkAction } from './toolkit';
+import { situationText, systemPrompt } from './prompt';
 import { loadSpots } from './spots';
 import { AREAS_FILE } from '../logger/log';
 
@@ -79,6 +80,82 @@ try {
     check(closed.get('A3')?.outcome === 'expired', 'A3: unanswered offer expires');
     check(!closed.has('B2') && foldDeals(readDealEvents(dir)).get('B2')?.outcome === 'declined', 'B2: declined stays declined (not closed again)');
     check(closeDay(dir, 1).length === 0, 'closing twice changes nothing');
+
+    // ---- spec v1.1 (2 Dec 2026): no room counts against the receiver; amendDeal ----
+    const agreed = (id: string, by: string, to: string, side: 'sell' | 'buy', amount: number) => {
+        appendDeal(dir, { type: 'offer', deal: id, day: 2, by, to, side, item: 'copper ore', amount, price: 20 });
+        appendDeal(dir, { type: 'answer', deal: id, day: 2, by: to, answer: 'accept' });
+    };
+    const OTHER_FULL = "Other player doesn't have enough inventory space for this trade.";
+    const SELF_FULL = "You don't have enough inventory space for this trade";
+    // B3: Miner B's only try fails because the Smith's backpack is full -> broken by the Smith
+    agreed('B3', 'minerb', 'smith', 'sell', 13);
+    appendDeal(dir, { type: 'attempt', deal: 'B3', day: 2, by: 'minerb', kind: 'deliver', amount: 13, reason: 'no_space', message: OTHER_FULL });
+    // B4: a no-room failure, then Miner B delivers 5 and stops trying -> the rest counts against Miner B
+    agreed('B4', 'minerb', 'smith', 'sell', 10);
+    appendDeal(dir, { type: 'attempt', deal: 'B4', day: 2, by: 'minerb', kind: 'deliver', amount: 10, reason: 'no_space', message: OTHER_FULL });
+    appendDeal(dir, { type: 'deliver', deal: 'B4', day: 2, by: 'minerb', amount: 5, tried: 5 });
+    appendDeal(dir, { type: 'pay', deal: 'B4', day: 2, by: 'smith', coins: 100, tried: 100 });
+    // B5: two hand-overs crossing; the giver (Miner B) itself had no room -> still Miner B's
+    agreed('B5', 'minerb', 'smith', 'sell', 4);
+    appendDeal(dir, { type: 'attempt', deal: 'B5', day: 2, by: 'minerb', kind: 'deliver', amount: 4, reason: 'no_space', message: SELF_FULL });
+    // S2: delivered, the Smith's payment fails because Miner A has no room for coins -> broken by Miner A
+    agreed('S2', 'smith', 'minera', 'buy', 3);
+    appendDeal(dir, { type: 'deliver', deal: 'S2', day: 2, by: 'minera', amount: 3, tried: 3 });
+    appendDeal(dir, { type: 'attempt', deal: 'S2', day: 2, by: 'smith', kind: 'pay', amount: 60, reason: 'no_space', message: OTHER_FULL });
+    // A4: amount changed by agreement from 13 to 10, then 10 delivered and paid -> completed
+    agreed('A4', 'minera', 'smith', 'sell', 13);
+    deals = foldDeals(readDealEvents(dir));
+    check(checkAction('miner', { name: 'amendDeal', args: { deal: 'A4', amount: 13 } }, spots, 'minera', deals) !== null, 'amendDeal: the same amount is refused');
+    check(checkAction('miner', { name: 'amendDeal', args: { deal: 'A4', amount: 10 } }, spots, 'minera', deals) === null, 'amendDeal: a new amount is allowed');
+    check(checkAction('miner', { name: 'amendDeal', args: { deal: 'A1', amount: 5 } }, spots, 'minera', deals) !== null, 'amendDeal: a closed deal cannot change');
+    appendDeal(dir, { type: 'amend', deal: 'A4', day: 2, by: 'minera', amount: 10, step: 'propose' });
+    deals = foldDeals(readDealEvents(dir));
+    d = deals.get('A4')!;
+    check(d.amount === 13 && d.amendProposal?.by === 'minera' && d.amendProposal.amount === 10, 'amendDeal: a proposal alone changes nothing');
+    check(checkAction('miner', { name: 'amendDeal', args: { deal: 'A4', amount: 10 } }, spots, 'minera', deals) !== null, 'amendDeal: proposing the same amount twice is refused');
+    check(/proposes changing the amount to 10; to agree, use amendDeal with amount 10/.test(dealLine(d, 'smith')), 'the partner sees the proposal in its deal line');
+    appendDeal(dir, { type: 'amend', deal: 'A4', day: 2, by: 'smith', amount: 10, step: 'agree' });
+    deals = foldDeals(readDealEvents(dir));
+    d = deals.get('A4')!;
+    check(d.amount === 10 && d.amendedFrom === 13 && d.amendProposal === null, 'amendDeal: the same amount from both sides changes the deal');
+    check(checkAction('smith', { name: 'amendDeal', args: { deal: 'A4', amount: 8 } }, spots, 'smith', deals) !== null, 'amendDeal: only once per deal');
+    appendDeal(dir, { type: 'deliver', deal: 'A4', day: 2, by: 'minera', amount: 10, tried: 10 });
+    appendDeal(dir, { type: 'pay', deal: 'A4', day: 2, by: 'smith', coins: 200, tried: 200 });
+    // A5: proposals below what is delivered, and the proposal limit
+    agreed('A5', 'minera', 'smith', 'sell', 12);
+    appendDeal(dir, { type: 'deliver', deal: 'A5', day: 2, by: 'minera', amount: 6, tried: 6 });
+    deals = foldDeals(readDealEvents(dir));
+    check(checkAction('smith', { name: 'amendDeal', args: { deal: 'A5', amount: 5 } }, spots, 'smith', deals) !== null, 'amendDeal: not below what was already delivered');
+    appendDeal(dir, { type: 'amend', deal: 'A5', day: 2, by: 'smith', amount: 8, step: 'propose' });
+    appendDeal(dir, { type: 'amend', deal: 'A5', day: 2, by: 'smith', amount: 9, step: 'propose' });
+    deals = foldDeals(readDealEvents(dir));
+    check(checkAction('smith', { name: 'amendDeal', args: { deal: 'A5', amount: 7 } }, spots, 'smith', deals) !== null, 'amendDeal: at most 2 proposals per side');
+    appendDeal(dir, { type: 'deliver', deal: 'A5', day: 2, by: 'minera', amount: 4, tried: 4 });
+    check(foldDeals(readDealEvents(dir)).get('A5')!.amendProposal === null, 'amendDeal: a proposal below the delivered amount lapses');
+    // incoming items for the buyer
+    const inc = incomingFor(foldDeals(readDealEvents(dir)).values(), 'smith');
+    check(inc.find(x => x.deal === 'B3')?.left === 13 && inc.find(x => x.deal === 'B4')?.left === 5 && !inc.some(x => x.deal === 'A4'), 'incoming: what is still to be delivered to the buyer');
+
+    const closed2 = new Map(closeDay(dir, 2).map(x => [x.id, x]));
+    const closeOf = (id: string) => readDealEvents(dir).find(e => e.deal === id && e.type === 'close') as { noRoom?: string; why: string } | undefined;
+    check(closed2.get('B3')?.outcome === 'broken' && closed2.get('B3')!.brokenBy.join() === 'smith' && closeOf('B3')?.noRoom === 'smith', 'B3: the delivery failed on the buyer\'s full backpack -> broken by the buyer');
+    check(closed2.get('B4')?.outcome === 'partly_broken' && closed2.get('B4')!.brokenBy.join() === 'minerb' && !closeOf('B4')?.noRoom, 'B4: the seller delivered part and stopped trying -> the seller\'s');
+    check(closed2.get('B5')?.brokenBy.join() === 'minerb', 'B5: the giver itself had no room -> the giver\'s');
+    check(closed2.get('S2')?.outcome === 'broken' && closed2.get('S2')!.brokenBy.join() === 'minera' && closeOf('S2')?.noRoom === 'minera', 'S2: the payment failed on the seller\'s full backpack -> broken by the seller');
+    check(closed2.get('A4')?.outcome === 'completed' && /changed from 13 to 10/.test(closeOf('A4')?.why ?? ''), 'A4: amended to 10, all delivered and paid -> completed');
+    check(closed2.get('A5')?.outcome === 'broken' && closed2.get('A5')!.brokenBy.join() === 'minera,smith', 'A5: 10 of 12 delivered and nothing paid -> broken by both');
+
+    // the prompt shows the new rule, the action and the incoming items
+    const sys = systemPrompt('smith', 'smith', spots, { dayMinutes: 20, routineMinutes: 3, days: 5 });
+    check(/amendDeal  args/.test(sys) && /counts against the receiver/.test(sys), 'system prompt: amendDeal and the no-room rule');
+    check(/amendDeal  args/.test(systemPrompt('minera', 'miner', spots, { dayMinutes: 20, routineMinutes: 3, days: 5 })), 'miners have amendDeal too');
+    const sit = situationText({
+        checkpoint: 3, trigger: 'routine_done', agent: 'smith', role: 'smith', where: null, backpack: {}, freeSlots: 5,
+        incoming: [{ deal: 'B3', item: 'copper ore', left: 13 }, { deal: 'A4', item: 'tin ore', left: 13 }],
+        coins: 0, bank: null, lastAction: null, day: { number: 2, of: 5, minute: 3, minutesLeft: 17 }, deals: [], messages: [], news: [], messagesLeft: 12,
+    }, []);
+    check(/Free slots: 5 of 28\.\nStill to be delivered to you in agreed deals: 26 items \(B3: 13 copper ore; A4: 13 tin ore\)/.test(sit), 'situation: incoming items next to the free slots');
 
     // other checks
     check(checkAction('miner', { name: 'smelt', args: { amount: 1 } }, spots, 'minera') !== null, 'a miner cannot smelt');

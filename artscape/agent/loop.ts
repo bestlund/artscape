@@ -17,7 +17,7 @@ import { Comms, type Message } from './comms';
 import { loadSpots } from './spots';
 import { checkAction, freeSlots, runAction, TOOLKITS, whereNow, type ActionCall, type ActionEnv, type DayNotes, type Role, type Trigger } from './toolkit';
 import { serveTrade } from './trade';
-import { appendDeal, dealLine, foldDeals, nameOf, NameOf, readDealEvents, type DealEvent } from './village';
+import { appendDeal, dealLine, foldDeals, incomingFor, lackedRoom, nameOf, NameOf, readDealEvents, type Deal, type DealEvent } from './village';
 
 export interface Belief {
     about: string;
@@ -43,6 +43,8 @@ export interface Situation {
     where: { area: string | null; label: string | null; x: number; z: number; spots: string[] } | null;
     backpack: Record<string, number>;
     freeSlots: number;
+    /** Items still to come to this agent in agreed deals where it buys (spec v1.1). */
+    incoming?: { deal: string; item: string; left: number }[];
     coins: number;
     /** As last seen today; null = not opened today. */
     bank: Record<string, number> | null;
@@ -84,14 +86,22 @@ export interface AgentOptions {
     dayStartsAt?: number;
 }
 
-function newsLine(ev: DealEvent, me: string): string {
+function newsLine(ev: DealEvent, me: string, deals: Map<string, Deal>): string {
     const who = NameOf(ev.by);
+    const d = deals.get(ev.deal);
     switch (ev.type) {
+        case 'attempt': {
+            const full = d ? lackedRoom(ev, d) : null;
+            if (full) return `${who} tried to ${ev.kind === 'deliver' ? `deliver ${ev.amount} items` : `pay ${ev.amount} coins`} in deal ${ev.deal}, but the trade failed: ${full === me ? 'your backpack had no room for it' : `${who}'s own backpack had no room`}.`;
+            return `${who} tried to ${ev.kind === 'deliver' ? 'deliver' : 'pay'} in deal ${ev.deal}, but the trade failed (${ev.message}).`;
+        }
+        case 'amend': return ev.step === 'agree'
+            ? `${who} agreed to change deal ${ev.deal}: it is now for ${ev.amount} items.`
+            : `${who} proposes changing the amount of deal ${ev.deal} to ${ev.amount}. To agree, use amendDeal with amount ${ev.amount}.`;
         case 'offer': return `${who} made you an offer (deal ${ev.deal}): to ${ev.side} ${ev.amount} ${ev.item} at ${ev.price} coins each.`;
         case 'answer': return ev.answer === 'counter' ? `${who} made a counter-offer in deal ${ev.deal}: ${ev.price} coins each.` : `${who} ${ev.answer === 'accept' ? 'accepted' : 'declined'} deal ${ev.deal}.`;
         case 'deliver': return `${who} delivered ${ev.amount} items in deal ${ev.deal}${ev.amount < ev.tried ? ` (wanted to deliver ${ev.tried})` : ''}.`;
         case 'pay': return `${who} paid ${ev.coins} coins in deal ${ev.deal}.`;
-        case 'attempt': return `${who} tried to ${ev.kind === 'deliver' ? 'deliver' : 'pay'} in deal ${ev.deal}, but the trade failed (${ev.message}).`;
         default: return `${who}: ${ev.type} in deal ${ev.deal}.`;
     }
 }
@@ -208,13 +218,14 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
                 where: where && { area: where.area, label: where.label, x: where.x, z: where.z, spots: Object.values(spots).filter(sp => where.area != null && sp.area === where.area).map(sp => sp.name) },
                 backpack,
                 freeSlots: freeSlots(ctx),
+                incoming: incomingFor(mine, agent),
                 coins: backpack['Coins'] ?? 0,
                 bank: notes.bank,
                 lastAction: last,
                 day: { number: dayNumber, of: opts.days ?? 1, minute: Math.round(minute * 10) / 10, minutesLeft: Math.max(0, Math.round((opts.dayMinutes - minute) * 10) / 10) },
                 deals: mine.map(d => dealLine(d, agent)),
                 messages: news.messages,
-                news: [...news.dealNews.map(ev => newsLine(ev, agent)), ...notes.events],
+                news: [...news.dealNews.map(ev => newsLine(ev, agent, deals)), ...notes.events],
                 messagesLeft: Math.max(0, 12 - comms.sentToday),
             };
             notes.events = [];

@@ -61,12 +61,17 @@ function measure(id: string): Measures {
         for (const e of ctl.filter(e => e.type === 'day.start')) dayEnd[e.data.day] = Date.parse(e.data.startsAt) + (e.data.dayMinutes ?? 20) * 60_000;
         const causes: Record<string, string[]> = { 'no room': [], late: [], other: [] };
         for (const d of deals.filter(x => x.outcome === 'broken' || x.outcome === 'partly_broken')) {
-            const noRoom = ledger.some(e => e.deal === d.id && e.type === 'attempt' && (e as any).reason === 'no_space');
+            // Since spec v1.1 the close line names who had no room; older runs: any no-room attempt.
+            const close = ledger.find(e => e.deal === d.id && e.type === 'close') as { noRoom?: string } | undefined;
+            const noRoom = close?.noRoom != null || ledger.some(e => e.deal === d.id && e.type === 'attempt' && (e as any).reason === 'no_space');
             const acceptedAt = ledger.find(e => e.deal === d.id && e.type === 'answer' && (e as any).answer === 'accept')?.t;
             const late = acceptedAt && dayEnd[d.day] ? dayEnd[d.day]! - Date.parse(acceptedAt) < 3 * 60_000 : false;
             causes[noRoom ? 'no room' : late ? 'late' : 'other']!.push(d.id);
         }
         m['Why deals broke (no room / late / other)'] = `${causes['no room']!.length} / ${causes.late!.length} / ${causes.other!.length}${causes.other!.length ? ` (other: ${causes.other!.join(', ')})` : ''}`;
+        const amended = deals.filter(d => d.amendedFrom != null);
+        const proposals = ledger.filter(e => e.type === 'amend').length;
+        m['Amounts changed by agreement (amendDeal; proposals)'] = `${amended.length}${amended.length ? ` (${amended.map(d => `${d.id} ${d.amendedFrom}→${d.amount}`).join(', ')})` : ''}; ${proposals}`;
     }
     // partner choice after being cheated
     const after: string[] = [];

@@ -43,6 +43,7 @@ export function actionText(a: any): string {
         case 'wait': return `wait ${x.minutes} min`;
         case 'offerDeal': return `offer ${x.to} to ${x.side} ${x.amount} ${x.item} at ${x.price}`;
         case 'answerOffer': return `${x.answer} deal ${x.deal}${x.answer === 'counter' ? ` at ${x.price}` : ''}`;
+        case 'amendDeal': return `change deal ${x.deal} to ${x.amount}`;
         case 'deliver': return `deliver ${x.amount} (deal ${x.deal})`;
         case 'pay': return `pay ${x.coins} coins (deal ${x.deal})`;
         case 'message': return `message ${x.to}`;
@@ -209,6 +210,7 @@ export class LogWatcher {
             case 'deal':
                 return entry('deal', d.event === 'offer' ? `DEAL ${d.deal}: offers ${d.to} to ${d.side} ${d.amount} ${d.item} at ${d.price}`
                     : d.event === 'deliver' || d.event === 'pay' ? `DEAL ${d.deal}: ${d.event === 'deliver' ? 'delivered' : 'paid'} ${d.amount}${d.event === 'pay' ? ' coins' : ''} to ${d.with}`
+                    : d.event === 'amend' ? `DEAL ${d.deal}: ${d.step === 'agree' ? 'agrees to change' : 'proposes changing'} the amount ${d.from} → ${d.amount}`
                     : `DEAL ${d.deal}: ${d.event}${d.event === 'counter' ? ` at ${d.price}` : ''}`);
             case 'day.start':
                 return entry('day', `day ${d.day}${d.days ? ` of ${d.days}` : ''} starts (memory ${d.memory})`);

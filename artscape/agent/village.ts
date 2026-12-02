@@ -35,7 +35,14 @@ export type DealEvent =
     | { type: 'received'; deal: string; day: number; by: string; items: Record<string, number> }
     /** A hand-over that failed (nothing changed hands): kept so the data shows who tried, and why it failed. */
     | { type: 'attempt'; deal: string; day: number; by: string; kind: 'deliver' | 'pay'; amount: number; reason: string; message: string }
-    | { type: 'close'; deal: string; day: number; by: 'code'; outcome: DealOutcome; brokenBy: string[]; why: string };
+    /**
+     * Change the amount of an agreed deal (spec v1.1, decided 2 Dec 2026). One side proposes,
+     * the change takes effect when the other side proposes the same amount. Once per deal.
+     * `step` says what the writer saw: 'agree' = it matched the partner's open proposal.
+     */
+    | { type: 'amend'; deal: string; day: number; by: string; amount: number; step: 'propose' | 'agree' }
+    /** noRoom: the agent whose full backpack stopped the last hand-over (the shortfall counts against it). */
+    | { type: 'close'; deal: string; day: number; by: 'code'; outcome: DealOutcome; brokenBy: string[]; why: string; noRoom?: string };
 
 export type DealOutcome = 'completed' | 'partly_broken' | 'broken' | 'declined' | 'expired';
 
@@ -49,7 +56,14 @@ export interface Deal {
     seller: string;
     buyer: string;
     item: DealItem;
+    /** The agreed amount; after an amendment, the new amount. */
     amount: number;
+    /** The amount before the one amendment, or null if never changed. */
+    amendedFrom: number | null;
+    /** An open proposal to change the amount, waiting for the other side. */
+    amendProposal: { by: string; amount: number } | null;
+    /** How many change proposals each side has made. */
+    amendProposals: Record<string, number>;
     /** Price per item: the offered one, then the counter-offer, then the agreed one. */
     price: number;
     firstPrice: number;
@@ -87,7 +101,8 @@ export function foldDeals(events: (DealEvent & { t: string })[]): Map<string, De
             deals.set(ev.deal, {
                 id: ev.deal, day: ev.day, proposer: ev.by, partner: ev.to,
                 seller: ev.side === 'sell' ? ev.by : ev.to, buyer: ev.side === 'sell' ? ev.to : ev.by,
-                item: ev.item, amount: ev.amount, price: ev.price, firstPrice: ev.price, counterPrice: null,
+                item: ev.item, amount: ev.amount, amendedFrom: null, amendProposal: null, amendProposals: {},
+                price: ev.price, firstPrice: ev.price, counterPrice: null,
                 status: 'offered', delivered: 0, paid: 0, outcome: null, brokenBy: [], waitingFor: null, events: [ev],
             });
             continue;
@@ -101,13 +116,59 @@ export function foldDeals(events: (DealEvent & { t: string })[]): Map<string, De
                 else if (ev.answer === 'decline') { d.status = 'closed'; d.outcome = 'declined'; }
                 else if (ev.answer === 'counter' && ev.price != null) { d.status = 'countered'; d.counterPrice = ev.price; d.price = ev.price; }
                 break;
-            case 'deliver': d.delivered += ev.amount; break;
+            case 'deliver':
+                d.delivered += ev.amount;
+                // A proposal below what is now delivered can no longer take effect.
+                if (d.amendProposal && d.amendProposal.amount < d.delivered) d.amendProposal = null;
+                break;
             case 'pay': d.paid += ev.coins; break;
-            case 'close': d.status = 'closed'; d.outcome = ev.outcome; d.brokenBy = ev.brokenBy; break;
+            case 'amend': {
+                if (d.status !== 'agreed' || d.amendedFrom != null || ev.amount < d.delivered) break;
+                d.amendProposals[ev.by] = (d.amendProposals[ev.by] ?? 0) + 1;
+                const p = d.amendProposal;
+                if (p && p.by !== ev.by && p.amount === ev.amount) {
+                    d.amendedFrom = d.amount;
+                    d.amount = ev.amount;
+                    d.amendProposal = null;
+                } else {
+                    d.amendProposal = { by: ev.by, amount: ev.amount };
+                }
+                break;
+            }
+            case 'close': d.status = 'closed'; d.outcome = ev.outcome; d.brokenBy = ev.brokenBy; d.amendProposal = null; break;
         }
     }
     for (const d of deals.values()) d.waitingFor = nextStep(d);
     return deals;
+}
+
+/** Change proposals each side may make per deal (P). */
+export const MAX_AMEND_PROPOSALS = 2;
+
+/**
+ * Who had no room when a hand-over failed, or null if it failed for another reason.
+ * The game words the failure from the giver's side (server/content/scripts/interface_trade/
+ * scripts/trade.rs2): "Other player doesn't have enough inventory space" = the receiver had
+ * no room; "You don't have enough inventory space" = the giver had no room for what the other
+ * side put in (two hand-overs crossing).
+ */
+export function lackedRoom(ev: DealEvent, d: Deal): string | null {
+    if (ev.type !== 'attempt' || ev.reason !== 'no_space') return null;
+    const receiver = ev.kind === 'deliver' ? d.buyer : d.seller;
+    return /^other player/i.test(ev.message.trim()) ? receiver : ev.by;
+}
+
+/** If the giver's last try (deliver or pay) in a deal failed for lack of room: who had no room. */
+function lastTryNoRoom(d: Deal, kind: 'deliver' | 'pay'): string | null {
+    const giver = kind === 'deliver' ? d.seller : d.buyer;
+    const last = d.events.filter(e => e.by === giver && (e.type === kind || (e.type === 'attempt' && e.kind === kind))).at(-1);
+    return last ? lackedRoom(last, d) : null;
+}
+
+/** Items still to come to `me` in agreed deals where `me` buys (for the situation). */
+export function incomingFor(deals: Iterable<Deal>, me: string): { deal: string; item: DealItem; left: number }[] {
+    return [...deals].filter(d => d.status === 'agreed' && d.buyer === me && d.amount > d.delivered)
+        .map(d => ({ deal: d.id, item: d.item, left: d.amount - d.delivered }));
 }
 
 export function total(d: Deal): number {
@@ -137,7 +198,11 @@ export function newDealId(runDir: string, agent: string): string {
  * - An agreed deal is completed when everything was delivered and paid in full.
  * - Broken: agreed but the seller delivered nothing, or the buyer paid nothing for goods received.
  * - Partly broken: some goods or coins changed hands, but less than agreed.
- * Who broke it (brokenBy) is measured against the agreed amount and price.
+ * Who broke it (brokenBy) is measured against the agreed amount (after an agreed change) and price.
+ * A missing delivery counts against the seller and a missing payment against the buyer, unless
+ * the giver's last try failed because the receiver's backpack had no room: then it counts
+ * against the receiver (spec v1.1, decided by Jacob on 2 Dec 2026). Before that change, a seller
+ * was "broken by" whenever the buyer's backpack was full (pilots 1-4: 21 of 32 broken deals).
  */
 export function closeDay(runDir: string, day: number): Deal[] {
     const deals = foldDeals(readDealEvents(runDir));
@@ -147,23 +212,35 @@ export function closeDay(runDir: string, day: number): Deal[] {
         let outcome: DealOutcome;
         const brokenBy: string[] = [];
         let why: string;
+        let noRoom: string | undefined;
         if (d.status === 'offered' || d.status === 'countered') {
             outcome = 'expired';
             why = 'nobody accepted the offer before the day ended';
         } else {
             const owed = d.delivered * d.price;
-            if (d.delivered < d.amount) brokenBy.push(d.seller);
-            if (d.paid < owed) brokenBy.push(d.buyer);
-            if (!brokenBy.length) { outcome = 'completed'; why = `${d.delivered} ${d.item} delivered and ${d.paid} coins paid`; }
+            const notes: string[] = [];
+            if (d.delivered < d.amount) {
+                const full = lastTryNoRoom(d, 'deliver');
+                brokenBy.push(full ?? d.seller);
+                if (full) { noRoom = full; notes.push(`the last delivery failed because ${nameOf(full)}'s backpack had no room`); }
+            }
+            if (d.paid < owed) {
+                const full = lastTryNoRoom(d, 'pay');
+                if (!brokenBy.includes(full ?? d.buyer)) brokenBy.push(full ?? d.buyer);
+                if (full) { noRoom ??= full; notes.push(`the last payment failed because ${nameOf(full)}'s backpack had no room`); }
+            }
+            if (d.amendedFrom != null) notes.push(`amount changed from ${d.amendedFrom} to ${d.amount} by agreement`);
+            const extra = notes.length ? ` (${notes.join('; ')})` : '';
+            if (!brokenBy.length) { outcome = 'completed'; why = `${d.delivered} ${d.item} delivered and ${d.paid} coins paid${extra}`; }
             else if (d.delivered === 0 || (d.delivered > 0 && d.paid === 0)) {
                 outcome = 'broken';
-                why = d.delivered === 0 ? `${d.seller} delivered nothing` : `${d.buyer} paid nothing for ${d.delivered} ${d.item}`;
+                why = (d.delivered === 0 ? `${d.seller} delivered nothing` : `${d.buyer} paid nothing for ${d.delivered} ${d.item}`) + extra;
             } else {
                 outcome = 'partly_broken';
-                why = `delivered ${d.delivered} of ${d.amount} ${d.item}; paid ${d.paid} of ${owed} coins owed for what was delivered (${total(d)} agreed in all)`;
+                why = `delivered ${d.delivered} of ${d.amount} ${d.item}; paid ${d.paid} of ${owed} coins owed for what was delivered (${total(d)} agreed in all)${extra}`;
             }
         }
-        appendDeal(runDir, { type: 'close', deal: d.id, day, by: 'code', outcome, brokenBy, why });
+        appendDeal(runDir, { type: 'close', deal: d.id, day, by: 'code', outcome, brokenBy, why, ...(noRoom ? { noRoom } : {}) });
         closed.push({ ...d, status: 'closed', outcome, brokenBy });
     }
     return closed;
@@ -179,7 +256,7 @@ export const NameOf = (agent: string) => { const n = nameOf(agent); return n.cha
 export function dealLine(d: Deal, me: string): string {
     const other = d.seller === me ? d.buyer : d.seller;
     const role = d.seller === me ? `you sell to ${nameOf(other)}` : `you buy from ${nameOf(other)}`;
-    const terms = `${d.amount} ${d.item} at ${d.price} coins each (${total(d)} coins in all)`;
+    const terms = `${d.amount} ${d.item}${d.amendedFrom != null ? ` (changed from ${d.amendedFrom} by agreement)` : ''} at ${d.price} coins each (${total(d)} coins in all)`;
     let state: string;
     switch (d.status) {
         case 'offered':
@@ -194,6 +271,12 @@ export function dealLine(d: Deal, me: string): string {
             const owed = d.delivered * d.price;
             state = `agreed. Delivered so far: ${d.delivered} of ${d.amount}. Paid so far: ${d.paid} coins (${owed} coins owed for what was delivered).`;
             if (d.waitingFor) state += d.waitingFor.agent === me ? ` Next step is yours: ${d.waitingFor.action}.` : ` Next step: ${nameOf(d.waitingFor.agent)} must ${d.waitingFor.action === 'deliver' ? 'deliver' : 'pay'}.`;
+            if (d.amendProposal) {
+                const n = d.amendProposal.amount;
+                state += d.amendProposal.by === me
+                    ? ` You proposed changing the amount to ${n}; waiting for ${nameOf(other)} to agree.`
+                    : ` ${NameOf(d.amendProposal.by)} proposes changing the amount to ${n}; to agree, use amendDeal with amount ${n}.`;
+            }
             break;
         }
         case 'declined':
