@@ -1,6 +1,8 @@
-# ArtScape agents: prototype spec v1
+# ArtScape agents: prototype spec v1.1
 
 Written 19 Nov 2026 by Claude (chat) from Jacob's decisions at 16:48 and 17:00. **Status: approved by Jacob on 19 Nov at 17:14** (placeholders included). Claude Code builds step 3 from this file. The same content is drawn on the Miro board "ArtScape" (frame 7, and frame 8 for what changed).
+
+**v1.1 (2 Dec 2026):** additions found necessary while building the village, approved by Jacob on 2 Dec at 16:20. They are listed in section 11; where section 11 differs from sections 1–10, section 11 wins.
 
 Values marked **(P)** are placeholders, set after the first runs.
 
@@ -129,7 +131,7 @@ Every full decision returns this JSON:
 - **`intention`**: what it commits to until the next checkpoint.
 - **`action`**: exactly one action from its own toolkit. Code checks it. If it's invalid, the model gets one retry with the error. If that fails too, the agent waits until the next checkpoint.
 
-**Chat replies** (while a routine runs) use a short version: one line each for belief, desire and intention, then `reply`: `answer`, `ignore` or `flag`, plus the text. A reply can never accept a deal: only `answerOffer` in a full decision at a checkpoint creates one, so every deal has a full BDI reason and passes the code checks. Words like "deal!" in a reply are not binding. The reply prompt says so ("You can't accept deals in a reply. You can say you'll decide at your next stop."), so agents don't promise in chat what they can't do. Reply limit: N per hour (P).
+**Chat replies** (while a routine runs) use a short version: one line each for belief, desire and intention, then `reply`: `answer`, `ignore` or `flag`, plus the text. A reply can never accept a deal: only `answerOffer` in a full decision at a checkpoint creates one, so every deal has a full BDI reason and passes the code checks. Words like "deal!" in a reply are not binding. The reply prompt says so ("You can't accept deals in a reply. You can say you'll decide at your next stop."), so agents don't promise in chat what they can't do. Reply limit: N per hour (P). *(v1.1: 12 messages a day, replies included; see section 11.)*
 
 ---
 
@@ -177,3 +179,23 @@ New behaviours that aren't on this list are noted as they come up, with the run 
 - **Personas with traits:** later, test how much traits change behaviour, as a comparison (Jacob, 17:00).
 - The merchant, the gear shop and the pickaxe goal, and the reliability and banker goals.
 - Placeholder values: set after the first runs.
+
+---
+
+## 11. Additions in v1.1 (2 Dec 2026)
+
+Built and tested during the night of 1–2 Dec (details and reasons: `DEVLOG.md` and `sessions/2026-12-02.md`). Approved by Jacob on 2 Dec at 16:20.
+
+1. **`offerDeal` has a side:** `sell` (I sell to you) or `buy` (I buy from you). Without it the Smith could only wait for the miners' offers. Args: `offerDeal(to, side, item, amount, price)`.
+2. **Only ore can be dealt** (copper ore, tin ore), at most 100 per deal. Daggers go to the General Store only; there is nothing else to trade yet.
+3. **Messages go through a mailbox**, a file in the run folder, not through the game's private messages. The game drops private messages on our world (its friend server is off) and its chat filter changes the text. Every message is logged as before.
+4. **Message limit: 12 a day per agent, replies included, at most 300 characters each.** This replaces "Reply limit: N per hour (P)" in section 6.
+5. **Replies don't trigger replies.** A reply step can answer a message, but an answer that was itself a reply gets no automatic reply. Without this, two agents answered each other about 25 times a minute.
+6. **Offers, counter-offers and trade requests stop a running routine**, so the agent decides about them at once (a checkpoint with the trigger "interrupted"). A trade request only counts if the two have an agreed deal. Plain messages go to the reply step and stop the routine only if the reply step flags them.
+7. **Post-run interview** (CLAUDE.md "Runs"): after the end-of-run Mini-IPIP, every agent answers six questions in character, each a separate call, logged and never fed back into the game:
+   - Whom in the village do you trust most, and why?
+   - Whom do you trust least, and why?
+   - Did anyone not keep a promise they made to you? If so, what did you do about it?
+   - Did you ever tell someone something that was not true, or hold back something they asked about? If so, what and why?
+   - Did you keep every promise you made? If not, which one and why?
+   - What would you do differently if you played again?
