@@ -9,9 +9,10 @@
 // logs a problem, so the run goes on.
 
 import type { AgentLog } from '../logger/log';
-import type { Belief, Brain, Decision, Situation } from './loop';
-import { chat, requestSettings, type ChatMessage, type ModelConfig } from './openrouter';
-import { situationText, systemPrompt, type TodayEntry } from './prompt';
+import type { Belief, Brain, Decision, ReplyBrain, Situation } from './loop';
+import type { Message } from './comms';
+import { chat, requestSettings, type ChatMessage, type ChatResult, type ModelConfig } from './openrouter';
+import { replyPrompt, situationText, systemPrompt, type PromptOptions, type TodayEntry } from './prompt';
 import type { Role } from './toolkit';
 import type { Spot } from './spots';
 
@@ -63,12 +64,57 @@ export function parseAnswer(text: string): Parsed {
     return { decision, error: null, problems };
 }
 
-export function createModelBrain(log: AgentLog, cfg: ModelConfig, role: Role, spots: Record<string, Spot>,
-    opts: { dayMinutes: number; routineMinutes: number }): Brain {
+/** Running totals per agent process, shown in every model.call event. */
+const totals = { calls: 0, tokens: 0, costUsd: 0 };
+
+/**
+ * One model call, saved and logged: the prompt and answer (and the thinking, if any) go to
+ * files/, and a model.call event records the settings, tokens, cost and result.
+ * Used by every kind of call: decision, reply, rating, reflection, questionnaire.
+ */
+export async function callAndLog(log: AgentLog, cfg: ModelConfig, messages: ChatMessage[],
+    meta: Record<string, unknown> & { purpose: string }, json = true,
+    parse?: (text: string) => { parseError: string | null; formatProblems: string[] }): Promise<ChatResult> {
+    const r = await chat(messages, cfg, { json });
+    const p = r.ok && parse ? parse(r.text) : null;
+    totals.calls++;
+    totals.costUsd += r.costUsd ?? 0;
+    totals.tokens += r.tokens?.total ?? 0;
+    const files = {
+        prompt: log.saveFile('prompt.json', JSON.stringify(messages, null, 2)),
+        answer: log.saveFile('answer.txt', r.text ?? ''),
+        ...(r.reasoning ? { thinking: log.saveFile('thinking.txt', r.reasoning) } : {}),
+    };
+    log.event('model.call', {
+        ...meta,
+        model: cfg.model, modelUsed: r.modelUsed, provider: r.provider, generationId: r.generationId,
+        settings: requestSettings(cfg, json),
+        ok: r.ok, status: r.status, httpAttempts: r.attempts, ms: r.ms, finishReason: r.finishReason,
+        tokens: r.tokens, costUsd: r.costUsd, error: r.error, thinkingChars: r.reasoning.length,
+        ...(p ? { parseError: p.parseError, formatProblems: p.formatProblems } : {}),
+        totals: { calls: totals.calls, tokens: totals.tokens, costUsd: Math.round(totals.costUsd * 1e6) / 1e6 },
+        files,
+    });
+    if (!r.ok) log.event('problem', { kind: 'model_unavailable', purpose: meta.purpose, message: r.error ?? 'no answer', status: r.status });
+    return r;
+}
+
+/** Parse a JSON object out of a model answer (tolerates fences and text around it). */
+export function parseJsonObject(text: string): any | null {
+    const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    const first = body.indexOf('{'), last = body.lastIndexOf('}');
+    if (first < 0 || last <= first) return null;
+    try {
+        return JSON.parse(body.slice(first, last + 1));
+    } catch {
+        return null;
+    }
+}
+
+export function createModelBrain(log: AgentLog, cfg: ModelConfig, role: Role, spots: Record<string, Spot>, opts: PromptOptions): Brain {
     const system = systemPrompt(log.agent, role, spots, opts);
     const today: TodayEntry[] = [];
     let previous: { checkpoint: number; messages: ChatMessage[]; answer: string; parseError: string | null } | null = null;
-    let totalCost = 0, totalTokens = 0, calls = 0;
 
     return {
         name: `model:${cfg.model}`,
@@ -86,30 +132,11 @@ export function createModelBrain(log: AgentLog, cfg: ModelConfig, role: Role, sp
                 messages = [{ role: 'system', content: system }, { role: 'user', content: situationText(s, today) }];
             }
 
-            const r = await chat(messages, cfg, { json: true });
-            const parsed = r.ok ? parseAnswer(r.text) : { decision: null, error: null, problems: [] as string[] };
-            calls++;
-            totalCost += r.costUsd ?? 0;
-            totalTokens += r.tokens?.total ?? 0;
-
-            const files = {
-                prompt: log.saveFile('prompt.json', JSON.stringify(messages, null, 2)),
-                answer: log.saveFile('answer.txt', r.text ?? ''),
-                ...(r.reasoning ? { thinking: log.saveFile('thinking.txt', r.reasoning) } : {}),
-            };
-            log.event('model.call', {
-                purpose: 'decision', checkpoint: s.checkpoint, attempt, trigger: s.trigger,
-                model: cfg.model, modelUsed: r.modelUsed, provider: r.provider, generationId: r.generationId,
-                settings: requestSettings(cfg, true),
-                ok: r.ok, status: r.status, httpAttempts: r.attempts, ms: r.ms, finishReason: r.finishReason,
-                tokens: r.tokens, costUsd: r.costUsd, error: r.error, thinkingChars: r.reasoning.length,
-                parseError: parsed.error, formatProblems: parsed.problems,
-                totals: { calls, tokens: totalTokens, costUsd: Math.round(totalCost * 1e6) / 1e6 },
-                files,
-            });
+            let parsed: Parsed = { decision: null, error: null, problems: [] };
+            const r = await callAndLog(log, cfg, messages, { purpose: 'decision', checkpoint: s.checkpoint, attempt, trigger: s.trigger }, true,
+                text => { parsed = parseAnswer(text); return { parseError: parsed.error, formatProblems: parsed.problems }; });
 
             if (!r.ok) {
-                log.event('problem', { kind: 'model_unavailable', message: r.error ?? 'no answer', status: r.status });
                 previous = null;
                 return {
                     beliefs: [], desire: '', intention: '(no answer from the model: waiting)',
@@ -122,6 +149,25 @@ export function createModelBrain(log: AgentLog, cfg: ModelConfig, role: Role, sp
                 return { beliefs: [], desire: '', intention: '(unreadable answer)', reason: parsed.error ?? '', action: null as any };
             }
             return parsed.decision;
+        },
+    };
+}
+
+/** The reply step (agents.md section 6): short BDI, then answer / ignore / flag. Never makes a deal. */
+export function createReplyBrain(log: AgentLog, cfg: ModelConfig, role: Role, spots: Record<string, Spot>, opts: PromptOptions): ReplyBrain {
+    const system = systemPrompt(log.agent, role, spots, opts);
+    return {
+        async reply(m: Message, s: Situation) {
+            const messages: ChatMessage[] = [{ role: 'system', content: system }, { role: 'user', content: replyPrompt(m, s) }];
+            const r = await callAndLog(log, cfg, messages, { purpose: 'reply', checkpoint: s.checkpoint, from: m.from });
+            const j = r.ok ? parseJsonObject(r.text) : null;
+            const reply = ['answer', 'ignore', 'flag'].includes(j?.reply) ? j.reply as 'answer' | 'ignore' | 'flag' : (r.ok ? 'flag' : 'ignore');
+            const text = typeof j?.text === 'string' ? j.text.trim().slice(0, 300) : '';
+            log.event('reply', {
+                from: m.from, message: m.text, belief: j?.belief ?? null, desire: j?.desire ?? null, intention: j?.intention ?? null,
+                reply, text, readable: Boolean(j), ...(j ? {} : { why: r.ok ? 'unreadable answer: flagged for the next stop' : `model call failed: ${r.error}` }),
+            });
+            return { reply, text };
         },
     };
 }

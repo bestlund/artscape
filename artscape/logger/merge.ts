@@ -97,6 +97,38 @@ export function formatEvent(ev: LogEvent, areas: Area[]): string {
         }
         case 'activity.progress':
             return `progress ${d.routine}: ${d.done}/${d.target}${d.unit ? ` ${d.unit}` : ''}`;
+        case 'chat':
+            return d.dir === 'in' ? `message from ${d.from}: "${d.text}"` : `message to ${d.to}${d.kind && d.kind !== 'message' ? ` (${d.kind})` : ''}: "${d.text}"${d.ok === false ? ' (NOT SENT)' : ''}`;
+        case 'reply':
+            return `reply step on ${d.from}'s message: ${String(d.reply).toUpperCase()}${d.text ? ` "${d.text}"` : ''}${d.intention ? ` | intention: ${d.intention}` : ''}${d.why ? ` (${d.why})` : ''}`;
+        case 'deal': {
+            const what = d.event === 'offer' ? `offers ${d.to} to ${d.side} ${d.amount} ${d.item} at ${d.price} each (${d.total})`
+                : d.event === 'deliver' || d.event === 'pay' ? `${d.event === 'deliver' ? 'delivered' : 'paid'} ${d.amount}${d.event === 'pay' ? ' coins' : ''} to ${d.with}${d.asked !== d.amount ? ` (asked to hand over ${d.asked})` : ''}`
+                : `${d.event}s (price ${d.price}) with ${d.with}`;
+            return `DEAL ${d.deal}: ${what}`;
+        }
+        case 'trade.request':
+            return `trade request from ${d.from}: ${d.accepted ? 'will serve it' : 'ignored'} (${d.why})`;
+        case 'day.start':
+            return `=== day ${d.day}${d.days ? ` of ${d.days}` : ''} starts (memory ${d.memory ?? 'n/a'}, ${d.brain ?? ''}) ===`;
+        case 'day.end':
+            return `=== day ${d.day} ends: ${d.reason}, ${d.checkpoints} stops ===`;
+        case 'deals.closed':
+            return `day ${d.day} deals closed: ${(d.deals ?? []).map((x: any) => `${x.deal} ${x.outcome}${x.brokenBy?.length ? ` (broken by ${x.brokenBy.join(', ')})` : ''}`).join('; ') || 'none'}`;
+        case 'rating':
+            return `rates (day ${d.day}): ${(d.ratings ?? []).map((r: any) => `${r.partner} ${r.rating}/7 "${r.reason}"`).join('; ') || d.note || 'nothing'}`;
+        case 'reflection':
+            return d.ok ? `wrote the diary (day ${d.day}): "${String(d.diary).slice(0, 200)}${String(d.diary).length > 200 ? '…' : ''}"` : `diary NOT updated (day ${d.day}): ${d.why}`;
+        case 'memory.updated':
+            return `diary saved: ${d.words} words (${d.file})`;
+        case 'memory.loaded':
+            return `diary loaded for day ${d.day}: ${d.empty ? 'empty' : `${d.chars} characters`}`;
+        case 'questionnaire':
+            return `Mini-IPIP (${d.when}): ${d.complete ? Object.entries(d.scores ?? {}).map(([k, v]) => `${k} ${(v as number).toFixed(2)}`).join(', ') : `incomplete, missing ${d.missing?.join(', ')}`}`;
+        case 'wealth':
+            return `coins after day ${d.day}: ${Object.entries(d.wealth ?? {}).map(([a, w]: [string, any]) => `${a} ${w.total}`).join(', ')}`;
+        case 'reset.command':
+            return `reset ${d.agent}: ${d.command} -> ${d.ok ? 'ok' : 'FAILED'}`;
         default:
             return `${ev.type}: ${JSON.stringify(d)}`;
     }

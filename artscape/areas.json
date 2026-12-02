@@ -12,6 +12,8 @@
     "mine": { "label": "Yanille mine: 4 copper and 7 tin rocks", "x": 2632, "z": 3144, "level": 0, "area": "mine" },
     "bank": { "label": "Yanille bank, in front of the booths", "x": 2612, "z": 3092, "level": 0, "area": "bank" },
     "furnace": { "label": "Furnace in the smith's house (use it from this east side)", "x": 2615, "z": 3080, "level": 0, "area": "smithy" },
-    "anvil": { "label": "Anvil in the smith's house", "x": 2615, "z": 3081, "level": 0, "area": "smithy" }
+    "anvil": { "label": "Anvil in the smith's house", "x": 2615, "z": 3081, "level": 0, "area": "smithy" },
+    "store": { "label": "General Store: the shopkeeper stands in the square, in front of the smithy", "x": 2603, "z": 3086, "level": 0, "area": "square" },
+    "market": { "label": "Village square, a place to meet", "x": 2601, "z": 3089, "level": 0, "area": "square" }
   }
 }

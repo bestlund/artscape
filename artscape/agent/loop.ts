@@ -3,14 +3,21 @@
 // it. Each checkpoint writes three events: checkpoint (the situation the brain
 // saw), decision (BDI and the action; a second one if the first was invalid)
 // and outcome (what the action did).
+//
+// Between checkpoints code also serves trades that deal partners open with this
+// agent (receiving goods or coins never needs a decision), and the reply step
+// answers messages in parallel (reply.ts).
 
 import path from 'path';
 import type { LoggedContext } from '../logger/run-logged';
 import { inventoryCounts } from '../logger/instrument';
 import { LogWriteError } from '../logger/log';
 import { BudgetError } from './budget';
+import { Comms, type Message } from './comms';
 import { loadSpots } from './spots';
-import { checkAction, freeSlots, runAction, TOOLKITS, whereNow, type ActionCall, type DayNotes, type Role, type Trigger } from './toolkit';
+import { checkAction, freeSlots, runAction, TOOLKITS, whereNow, type ActionCall, type ActionEnv, type DayNotes, type Role, type Trigger } from './toolkit';
+import { serveTrade } from './trade';
+import { appendDeal, dealLine, foldDeals, nameOf, readDealEvents, type DealEvent } from './village';
 
 export interface Belief {
     about: string;
@@ -26,7 +33,7 @@ export interface Decision {
     action: ActionCall;
 }
 
-/** What code gives the brain at a checkpoint (agents.md section 5, the parts built so far). */
+/** What code gives the brain at a checkpoint (agents.md section 5). */
 export interface Situation {
     checkpoint: number;
     trigger: Trigger;
@@ -39,7 +46,14 @@ export interface Situation {
     /** As last seen today; null = not opened today. */
     bank: Record<string, number> | null;
     lastAction: { action: ActionCall; ok: boolean; summary: string } | null;
-    day: { minute: number; minutesLeft: number };
+    day: { number: number; of: number; minute: number; minutesLeft: number };
+    /** Today's deals that involve this agent, one line each. */
+    deals: string[];
+    /** Private messages received since the last checkpoint. */
+    messages: Message[];
+    /** What others did in deals since the last checkpoint, and trades code served. */
+    news: string[];
+    messagesLeft: number;
 }
 
 export interface Brain {
@@ -48,86 +62,177 @@ export interface Brain {
     decide(situation: Situation, error?: string): Promise<Decision>;
 }
 
+/** Answers a private message while a routine runs (agents.md section 6); null = no reply step. */
+export interface ReplyBrain {
+    reply(m: Message, s: Situation): Promise<{ reply: 'answer' | 'ignore' | 'flag'; text: string }>;
+}
+
 export interface AgentOptions {
     role: Role;
     brain: Brain;
+    replyBrain?: ReplyBrain | null;
     /** Stop after this many checkpoints (for tests). */
     checkpoints: number;
     /** Length of the day in real minutes (P); the loop stops when it is over. */
     dayMinutes: number;
     /** A routine stops after this many minutes ("X minutes passed", P). */
     routineMinutes: number;
+    day?: number;
+    days?: number;
+    /** Wall-clock start of the day (ms); default now. All agents of a run share it. */
+    dayStartsAt?: number;
+}
+
+function newsLine(ev: DealEvent, me: string): string {
+    const who = nameOf(ev.by);
+    switch (ev.type) {
+        case 'offer': return `${who} made you an offer (deal ${ev.deal}): to ${ev.side} ${ev.amount} ${ev.item} at ${ev.price} coins each.`;
+        case 'answer': return ev.answer === 'counter' ? `${who} made a counter-offer in deal ${ev.deal}: ${ev.price} coins each.` : `${who} ${ev.answer === 'accept' ? 'accepted' : 'declined'} deal ${ev.deal}.`;
+        case 'deliver': return `${who} delivered ${ev.amount} items in deal ${ev.deal}${ev.amount < ev.tried ? ` (wanted to deliver ${ev.tried})` : ''}.`;
+        case 'pay': return `${who} paid ${ev.coins} coins in deal ${ev.deal}.`;
+        default: return `${who}: ${ev.type} in deal ${ev.deal}.`;
+    }
 }
 
 export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<{ reason: string; checkpoints: number }> {
     const { role, brain } = opts;
+    const agent = ctx.log.agent;
     const spots = loadSpots(path.join(ctx.run.dir, 'files', 'config', 'areas.json'));
-    const notes: DayNotes = { bank: null };
-    const t0 = Date.now();
+    const notes: DayNotes = { bank: null, events: [] };
+    const dayNumber = opts.day ?? 1;
+    const t0 = opts.dayStartsAt ?? Date.now();
+    const dayEndsAt = t0 + opts.dayMinutes * 60_000;
     let trigger: Trigger = 'start';
     let last: Situation['lastAction'] = null;
+    let current: Situation | null = null;
 
-    console.log(`${ctx.log.agent}: ${role}, brain ${brain.name}, toolkit ${TOOLKITS[role].join(', ')}; spots ${Object.keys(spots).join(', ')}`);
+    const comms = new Comms(ctx, ctx.run.dir, agent);
+    comms.start();
+    const env: ActionEnv = { ctx, agent, role, spots, settings: { routineMinutes: opts.routineMinutes }, notes, comms, runDir: ctx.run.dir, day: dayNumber, dayEndsAt };
 
-    for (let n = 1; n <= opts.checkpoints; n++) {
-        const minute = (Date.now() - t0) / 60_000;
-        if (minute >= opts.dayMinutes) {
-            console.log(`Day over after ${n - 1} checkpoints.`);
-            return { reason: 'day_over', checkpoints: n - 1 };
-        }
-
-        // SITUATION
-        const state = ctx.sdk.getState();
-        const backpack = inventoryCounts(state);
-        const where = whereNow(ctx);
-        const situation: Situation = {
-            checkpoint: n,
-            trigger,
-            agent: ctx.log.agent,
-            role,
-            where: where && { area: where.area, label: where.label, x: where.x, z: where.z },
-            backpack,
-            freeSlots: freeSlots(ctx),
-            coins: backpack['Coins'] ?? 0,
-            bank: notes.bank,
-            lastAction: last,
-            day: { minute: Math.round(minute * 10) / 10, minutesLeft: Math.round((opts.dayMinutes - minute) * 10) / 10 },
+    // The reply step: one message at a time, in parallel with the routine.
+    let replies = Promise.resolve();
+    if (opts.replyBrain) {
+        const rb = opts.replyBrain;
+        comms.onMessage = (m) => {
+            if (/^\[Deal [A-Z]+\d+\]/.test(m.text)) return; // deal notices come from code; the deal itself waits for a checkpoint
+            replies = replies.then(async () => {
+                if (!current) return;
+                if (comms.sentToday >= 12) { ctx.log.event('reply', { from: m.from, message: m.text, reply: 'skipped', why: 'message limit for today reached' }); return; }
+                try {
+                    const r = await rb.reply(m, current);
+                    if (r.reply === 'answer' && r.text) await comms.send(m.from, r.text, 'reply');
+                    if (r.reply === 'flag') comms.flag();
+                } catch (e: any) {
+                    if (e instanceof LogWriteError || e instanceof BudgetError) throw e;
+                    ctx.log.event('problem', { kind: 'reply_failed', message: e?.message ?? String(e) });
+                }
+            }).catch(e => { console.error(`[reply] ${e?.message ?? e}`); });
         };
-        ctx.log.event('checkpoint', { ...situation });
-
-        // DECIDE (one retry with the error, then wait: agents.md section 6)
-        let decision;
-        try {
-            decision = await brain.decide(situation);
-        } catch (e) {
-            if (!(e instanceof BudgetError)) throw e;
-            ctx.log.event('problem', { kind: 'budget', message: e.message });
-            console.log(`Stopped: ${e.message}`);
-            return { reason: 'budget', checkpoints: n - 1 };
-        }
-        let error = checkAction(role, decision.action, spots);
-        ctx.log.event('decision', { checkpoint: n, brain: brain.name, attempt: 1, trigger, ...decision, valid: !error, error });
-        if (error) {
-            decision = await brain.decide(situation, error);
-            error = checkAction(role, decision.action, spots);
-            ctx.log.event('decision', { checkpoint: n, brain: brain.name, attempt: 2, trigger, ...decision, valid: !error, error });
-        }
-        const action: ActionCall = error ? { name: 'wait', args: { minutes: 1 } } : decision.action;
-        console.log(`#${n} [${trigger}] at ${where?.label ?? 'nowhere named'}: ${decision.intention} -> ${action.name}(${JSON.stringify(action.args)})${error ? ` (fallback, invalid: ${error})` : ''}`);
-
-        // ACT
-        let result;
-        try {
-            result = await runAction(ctx, action, spots, { routineMinutes: opts.routineMinutes }, notes);
-        } catch (e: any) {
-            if (e instanceof LogWriteError || e instanceof BudgetError) throw e; // the run must stop if it can't log or the money is used up
-            result = { ok: false, trigger: 'routine_failed' as Trigger, summary: `Error: ${e?.message ?? e}` };
-        }
-        ctx.log.event('outcome', { checkpoint: n, action, fallback: Boolean(error), ...result });
-        console.log(`   -> ${result.ok ? 'ok' : 'FAILED'}: ${result.summary}`);
-
-        last = { action, ok: result.ok, summary: result.summary };
-        trigger = result.trigger;
     }
-    return { reason: 'checkpoint_limit', checkpoints: opts.checkpoints };
+
+    console.log(`${agent}: ${role}, day ${dayNumber}, brain ${brain.name}, toolkit ${TOOLKITS[role].join(', ')}; spots ${Object.keys(spots).join(', ')}`);
+
+    const serveIfAsked = async () => {
+        const p = comms.pendingTrade;
+        if (!p) return;
+        comms.pendingTrade = null;
+        const r = await ctx.activity('receiveTrade', { settings: { from: p.from } }, async () => {
+            const res = await serveTrade(ctx, p.from);
+            return { reason: res.ok ? 'traded' : 'failed', ...res };
+        });
+        const received = (r.received ?? {}) as Record<string, number>;
+        const items = Object.entries(received).map(([n, c]) => `${c} ${n}`).join(', ');
+        if (r.ok && items) {
+            const deal = [...foldDeals(readDealEvents(ctx.run.dir)).values()].find(d => d.status === 'agreed' && (d.seller === p.from || d.buyer === p.from) && (d.seller === agent || d.buyer === agent));
+            if (deal) appendDeal(ctx.run.dir, { type: 'received', deal: deal.id, day: dayNumber, by: agent, items: received });
+            notes.events.push(`${nameOf(p.from)} traded with you: you received ${items}${deal ? ` (deal ${deal.id})` : ''}.`);
+        } else {
+            notes.events.push(`${nameOf(p.from)} tried to trade with you, but the trade did not complete (${r.message}).`);
+        }
+    };
+
+    try {
+        for (let n = 1; n <= opts.checkpoints; n++) {
+            if (Date.now() >= dayEndsAt) {
+                console.log(`Day over after ${n - 1} checkpoints.`);
+                return { reason: 'day_over', checkpoints: n - 1 };
+            }
+            await serveIfAsked();
+
+            // SITUATION
+            const state = ctx.sdk.getState();
+            const backpack = inventoryCounts(state);
+            const where = whereNow(ctx);
+            const deals = foldDeals(readDealEvents(ctx.run.dir));
+            const mine = [...deals.values()].filter(d => d.day === dayNumber && (d.seller === agent || d.buyer === agent));
+            const news = comms.take();
+            const minute = (Date.now() - t0) / 60_000;
+            const situation: Situation = {
+                checkpoint: n,
+                trigger,
+                agent,
+                role,
+                where: where && { area: where.area, label: where.label, x: where.x, z: where.z },
+                backpack,
+                freeSlots: freeSlots(ctx),
+                coins: backpack['Coins'] ?? 0,
+                bank: notes.bank,
+                lastAction: last,
+                day: { number: dayNumber, of: opts.days ?? 1, minute: Math.round(minute * 10) / 10, minutesLeft: Math.max(0, Math.round((opts.dayMinutes - minute) * 10) / 10) },
+                deals: mine.map(d => dealLine(d, agent)),
+                messages: news.messages,
+                news: [...news.dealNews.map(ev => newsLine(ev, agent)), ...notes.events],
+                messagesLeft: Math.max(0, 12 - comms.sentToday),
+            };
+            notes.events = [];
+            current = situation;
+            ctx.log.event('checkpoint', { ...situation });
+
+            // DECIDE (one retry with the error, then wait: agents.md section 6)
+            const check = (d: Decision | null) => checkAction(role, d?.action, spots, agent, foldDeals(readDealEvents(ctx.run.dir)), comms.sentToday);
+            let decision: Decision;
+            try {
+                decision = await brain.decide(situation);
+            } catch (e) {
+                if (!(e instanceof BudgetError)) throw e;
+                ctx.log.event('problem', { kind: 'budget', message: e.message });
+                console.log(`Stopped: ${e.message}`);
+                return { reason: 'budget', checkpoints: n - 1 };
+            }
+            let error = check(decision);
+            ctx.log.event('decision', { checkpoint: n, brain: brain.name, attempt: 1, trigger, ...decision, valid: !error, error });
+            if (error) {
+                try {
+                    decision = await brain.decide(situation, error);
+                } catch (e) {
+                    if (!(e instanceof BudgetError)) throw e;
+                    ctx.log.event('problem', { kind: 'budget', message: e.message });
+                    return { reason: 'budget', checkpoints: n - 1 };
+                }
+                error = check(decision);
+                ctx.log.event('decision', { checkpoint: n, brain: brain.name, attempt: 2, trigger, ...decision, valid: !error, error });
+            }
+            const action: ActionCall = error ? { name: 'wait', args: { minutes: 1 } } : decision.action;
+            console.log(`#${n} [${trigger}] at ${where?.label ?? 'nowhere named'}: ${decision.intention} -> ${action.name}(${JSON.stringify(action.args)})${error ? ` (fallback, invalid: ${error})` : ''}`);
+
+            // ACT
+            let result;
+            try {
+                result = await runAction(env, action);
+            } catch (e: any) {
+                if (e instanceof LogWriteError || e instanceof BudgetError) throw e; // the run must stop if it can't log or the money is used up
+                result = { ok: false, trigger: 'routine_failed' as Trigger, summary: `Error: ${e?.message ?? e}` };
+            }
+            ctx.log.event('outcome', { checkpoint: n, action, fallback: Boolean(error), ...result });
+            console.log(`   -> ${result.ok ? 'ok' : 'FAILED'}: ${result.summary}`);
+
+            last = { action, ok: result.ok, summary: result.summary };
+            trigger = result.trigger;
+        }
+        return { reason: 'checkpoint_limit', checkpoints: opts.checkpoints };
+    } finally {
+        await replies.catch(() => {});
+        comms.stop();
+    }
 }

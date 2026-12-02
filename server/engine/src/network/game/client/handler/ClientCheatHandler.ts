@@ -376,6 +376,32 @@ export default class ClientCheatHandler extends ClientGameMessageHandler<ClientC
 
                 const count = Math.max(1, Math.min(tryParseInt(args[2], 1), 0x7fffffff));
                 other.invAdd(InvType.INV, obj, count);
+            } else if (cmd === 'artreset') {
+                // custom (ArtScape): start state for a run. Empties a player's backpack, bank and
+                // worn items and sets every skill back to level 1 (hitpoints 10). Items and coins
+                // are given afterwards with ::giveother, the position with ::teleother.
+                if (args.length < 1) {
+                    // ::artreset <username>
+                    return false;
+                }
+
+                const other = World.getPlayerByUsername(args[0]);
+                if (!other) {
+                    player.messageGame(`${args[0]} is not logged in.`);
+                    return false;
+                }
+
+                other.closeModal();
+                other.clearInteraction();
+                other.unsetMapFlag();
+                other.invClear(InvType.INV);
+                other.invClear(InvType.getId('bank'));
+                other.invClear(InvType.WORN);
+                for (let i = 0; i < PlayerStatEnabled.length; i++) {
+                    other.setLevel(i, i === PlayerStat.HITPOINTS ? 10 : 1);
+                }
+                other.buildAppearance(InvType.WORN);
+                player.messageGame(`${args[0]} reset: backpack, bank and worn items empty, skills at level 1.`);
             } else if (cmd === 'givecrap') {
                 // authentic (we don't know the exact specifics of this...)
 

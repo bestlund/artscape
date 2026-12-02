@@ -1,0 +1,36 @@
+// ArtScape: the General Store (agents.md section 2). Buys bronze daggers at a fixed
+// 70 coins each, from anyone, with no limit, and sells nothing. The price never changes
+// with stock, so the economy stays the same during a run. Bots use op2 (Sell-daggers:
+// all daggers in the backpack) or op3 (Sell-1: one dagger).
+
+[opnpc1,artscape_store]
+~chatnpc("<p,neutral>I buy bronze daggers for 70 coins each, as many as you|bring. I do not sell anything.");
+
+[opnpc2,artscape_store]
+@artscape_store_sell;
+
+[opnpc3,artscape_store]
+if (inv_total(inv, bronze_dagger) < 1) {
+    ~chatnpc("<p,neutral>You have no bronze daggers. I pay 70 coins for each one.");
+    return;
+}
+inv_del(inv, bronze_dagger, 1);
+inv_add(inv, coins, 70);
+mes("You sell 1 bronze dagger to the General Store for 70 coins.");
+
+[opnpcu,artscape_store]
+if (last_useitem = bronze_dagger) {
+    @artscape_store_sell;
+}
+~chatnpc("<p,neutral>I only buy bronze daggers.");
+
+[label,artscape_store_sell]
+def_int $count = inv_total(inv, bronze_dagger);
+if ($count < 1) {
+    ~chatnpc("<p,neutral>You have no bronze daggers. I pay 70 coins for each one.");
+    return;
+}
+def_int $coins = calc($count * 70);
+inv_del(inv, bronze_dagger, $count);
+inv_add(inv, coins, $coins);
+mes("You sell <tostring($count)> bronze dagger(s) to the General Store for <tostring($coins)> coins.");
