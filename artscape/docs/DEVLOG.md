@@ -254,3 +254,10 @@ Decisions, problems and fixes, newest last. This becomes the method section of t
 - **35 failed hand-overs in one run**, almost all `no_space` (the buyer's backpack). The Smith's backpack (hammer + coins + ore + bars + daggers) is the bottleneck of the whole economy. Agents adapted (smaller batches, banking first, "deliver only 10 now"), but the closing rule still counts these as the seller's breaks. Decision pending (morning report).
 - **Late-day deals break mechanically**: B15 was agreed 1.5 minutes before the day ended and its delivery's trade request got no answer before the close.
 - **The interview** was added after pilot 1's controller started, so it was asked afterwards with `tools/interview.ts` (a `note` in each agent's log says so). Pilot 2 asks it itself.
+
+## 2026-12-02: Pilot 2 (memory off): the reply step saw stale deals; net worth
+
+- **Run `2026-12-02_0416_memory-off`**, 04:17–05:59, commit `539215d` (deal-id fix in, nothing changed during the run). 537 model calls, 0.25 USD, 12 failed calls, all 12 rescued by the no-thinking retry.
+- **Bug: the reply step used the last stop's situation.** Its prompt showed deals, backpack and coins as they were at the last checkpoint, so right after Miner B's delivery the Smith replied "B1 shows 0/14 delivered in my log, so I can't pay 280 yet", and later told Miner A "13 tin delivered and 0 paid" just after paying 312 (it said so itself in the interview). **Fix** (`ad2efcf`, between pilot 2 and pilot 3): the reply prompt reads the ledger, backpack and coins fresh.
+- **Coins understate wealth:** after day 2 the Smith had 68 coins, the rest was ore and daggers. `compare.ts` now also reports net worth (coins plus items at list price: ore 20, bar 40, dagger 70; bank items as last seen).
+- **Pilots 3 and 4** run with the same code (`ad2efcf`), so they compare cleanly with each other; pilots 1 and 2 differ from them by the two fixes above.
