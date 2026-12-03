@@ -35,11 +35,14 @@ bun x tsc --noEmit -p artscape     # type check our code (the root tsconfig does
 
 ```sh
 bun artscape/run.ts --condition=memory-on --days=5 --day-minutes=20     # or memory-off; --days=1 --day-minutes=8 for a test
+#   the six-agent village by default (since 3 Dec 2026); --agents=minera,minerb,smith for the old three; --plant=smitha:minera:2 for a planted cheat
 bun artscape/tools/report.ts [run-id]          # runs/<run-id>/report.html: the run, readable (default: newest run)
 bun artscape/tools/compare.ts <run-id> <run-id> # the experiment's measures side by side
 bun artscape/tools/bench.ts --reps=3            # model benchmark (no game needed), runs/bench/<time>/summary.md
 bun artscape/tools/providers.ts                 # which providers serve the model, prices and uptime
-bun artscape/agent/selftest.ts                  # offline test of the deal rules
+bun artscape/agent/selftest.ts                  # offline test of the deal rules and the texts
+bun artscape/tools/prompts.ts [--md=<file>]     # what the model reads, for every agent of the village (no game needed)
+bun artscape/tools/replay.ts --runs=<id,...> --pick=limit|ok   # send saved prompts again with other model settings
 ```
 
 Spending limit for model calls: `runs/budget.json` (`limitUsd`, `baselineUsd`), see `artscape/agent/budget.ts`. Model, provider pin and thinking: `artscape/agent/model.json`; why: `artscape/docs/reports/models.md`.
@@ -97,6 +100,8 @@ Agreed on 2026-11-19. Claude Code follows these without being asked.
 - **The fork is public.** The OpenRouter key goes in `API_KEYS.env` (gitignored), never in docs, logs or commits.
 
 ## Agent design
+
+**Since 3 Dec 2026: the six-agent village** (Miner A–D, Smith A and Smith B; the old Smith is retired), so partner choice can be measured. The plan, its versions and Jacob's decisions are in `village-6-plan.md`; who is who in code is in `artscape/agent/roster.ts`. Everything below about three agents describes the prototype.
 
 **Prototype (until 23 Nov 2026): follow `agents.md`** (agent spec v1, approved by Jacob on 2026-11-19 at 17:14). Where it differs from the full design below, `agents.md` wins. The main changes:
 
