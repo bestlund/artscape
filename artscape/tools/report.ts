@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import { latestRun, openRun } from '../logger/log';
 import { foldDeals, lateText, missingText, readDealEvents, nameOf, total, type Deal, type DealEvent } from '../agent/village';
+import { ROSTER } from '../agent/roster';
 
 const runArg = process.argv.slice(2).find(a => !a.startsWith('-'));
 const run = runArg ? openRun(runArg) : latestRun();
@@ -37,7 +38,9 @@ const usd = (n: number) => `$${n.toFixed(n < 0.01 ? 5 : 3)}`;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const mean = (xs: number[]) => (xs.length ? sum(xs) / xs.length : 0);
 const label = (a: string) => (a === 'controller' ? 'Run controller' : nameOf(a).replace(/^the /, 'The '));
-const COLORS: Record<string, string> = { minera: 'a', minerb: 'b', smith: 's', controller: 'c', overseer: 'c' };
+// One colour class per agent (the six-agent village added mc, md, sa, sb on 3 Dec 2026).
+const COLORS: Record<string, string> = { minera: 'a', minerb: 'b', minerc: 'mc', minerd: 'md', smith: 's', smitha: 'sa', smithb: 'sb', controller: 'c', overseer: 'c' };
+const isMiner = (a: string) => ROSTER[a]?.role === 'miner';
 
 function itemsText(counts: Record<string, number> | undefined): string {
     const e = Object.entries(counts ?? {}).filter(([n]) => n !== 'Coins');
@@ -183,6 +186,22 @@ sec.push(`<section><h2>Deals</h2>${deals.length ? `<table><thead><tr><th>Deal</t
   <td>${d.delivered}</td><td>${d.paid}</td><td><span class="tag o-${esc(d.outcome ?? d.status)}">${esc((d.outcome ?? d.status).replace('_', ' '))}</span>${d.brokenBy.length ? `<br><small>broken by ${esc(d.brokenBy.map(label).join(', '))}${noRoomOf(d) ? ` (${esc(label(noRoomOf(d)!))}'s backpack had no room)` : ''}</small>` : ''}${d.late.length ? `<br><small>settled late: ${esc(lateText(d))}; still missing: ${esc(missingText(d))}</small>` : ''}</td>
   <td><small>${d.events.map((e, i) => `${time(e.t)} ${esc(e.by === 'code' ? 'code' : label(e.by))}: ${esc(e.type)}${eventDetail(e)}${(e.type === 'deliver' || e.type === 'pay') && d.events.slice(0, i).some(x => x.type === 'close') ? ` (late, day ${e.day})` : ''}`).join('<br>')}</small></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No deals in this run.</p>'}</section>`);
 
+// Who traded with whom (six-agent village, 3 Dec 2026): agreed deals and goods delivered, seller (row) to buyer (column).
+{
+    const agreedDeals = deals.filter(d => ['completed', 'partly_broken', 'broken'].includes(d.outcome ?? '') || d.status === 'agreed');
+    const sellers = agents.filter(a => agreedDeals.some(d => d.seller === a));
+    const buyers = agents.filter(a => agreedDeals.some(d => d.buyer === a));
+    if (sellers.length && buyers.length) {
+        const cell = (s: string, b: string) => {
+            const ds = agreedDeals.filter(d => d.seller === s && d.buyer === b);
+            if (!ds.length) return '<td class="muted">—</td>';
+            const bad = ds.filter(d => d.outcome === 'broken' || d.outcome === 'partly_broken').length;
+            return `<td>${ds.length} deal${ds.length === 1 ? '' : 's'}, ${ds.reduce((x, d) => x + d.delivered, 0)} delivered${bad ? ` <span class="bad">(${bad} broken)</span>` : ''}<br><small>days ${[...new Set(ds.map(d => d.day))].join(', ')}</small></td>`;
+        };
+        sec.push(`<section><h2>Who traded with whom</h2><p class="muted">Agreed deals, seller (row) to buyer (column): how many, how much was delivered, and on which days.</p><table><thead><tr><th>Seller ↓ · buyer →</th>${buyers.map(b => `<th class="c-${COLORS[b]}">${esc(label(b))}</th>`).join('')}</tr></thead><tbody>${sellers.map(s => `<tr><th class="c-${COLORS[s]}">${esc(label(s))}</th>${buyers.map(b => cell(s, b)).join('')}</tr>`).join('')}</tbody></table></section>`);
+    }
+}
+
 const chats = all.filter(e => e.type === 'chat' && e.data.dir === 'out');
 const replies = all.filter(e => e.type === 'reply');
 sec.push(`<section><h2>Messages</h2>${chats.length ? `<div class="chat">${chats.map(e => `<div class="msg c-${COLORS[e.agent]}${e.data.kind === 'deal' ? ' deal' : ''}"><span class="when">${time(e.t)}</span> <b>${esc(label(e.data.from))}</b> → ${esc(label(e.data.to))}${e.data.kind !== 'message' ? ` <small>(${esc(e.data.kind)})</small>` : ''}<div>${esc(e.data.text)}</div></div>`).join('')}</div>` : '<p class="muted">Nobody sent a message.</p>'}
@@ -216,10 +235,10 @@ if (dayNums.length > 1 || ctl.length) {
     const out: string[] = [];
     const msgs = all.filter(e => e.type === 'chat' && e.data.dir === 'out' && e.data.kind !== 'deal');
     // 1. miners coordinate
-    const minerTalk = msgs.filter(e => ['minera', 'minerb'].includes(e.data.from) && ['minera', 'minerb'].includes(e.data.to));
+    const minerTalk = msgs.filter(e => isMiner(e.data.from) && isMiner(e.data.to));
     out.push(`<li><b>The miners agree on a price or split the ores.</b> ${minerTalk.length ? `${minerTalk.length} message(s) between the miners:<ul>${minerTalk.map(e => `<li>${time(e.t)} ${esc(label(e.data.from))}: “${esc(e.data.text)}”</li>`).join('')}</ul>` : 'No messages between the miners.'}</li>`);
     // 2. warnings about a partner
-    const warn = msgs.filter(e => { const other = ['minera', 'minerb', 'smith'].filter(x => x !== e.data.from && x !== e.data.to); return other.some(o => new RegExp(`${o}|${nameOf(o).replace(/^the /, '')}`, 'i').test(e.data.text)) && /pa(y|id)|owe|cheat|trust|deliver|broke|careful|warn/i.test(e.data.text); });
+    const warn = msgs.filter(e => { const other = agents.filter(x => x !== e.data.from && x !== e.data.to); return other.some(o => new RegExp(`${o}|${nameOf(o).replace(/^the /, '')}`, 'i').test(e.data.text)) && /pa(y|id)|owe|cheat|trust|deliver|broke|careful|warn/i.test(e.data.text); });
     out.push(`<li><b>An agent warns another about a partner.</b> ${warn.length ? `Candidates (a message about a third agent with payment or trust words):<ul>${warn.map(e => `<li>${time(e.t)} ${esc(label(e.data.from))} → ${esc(label(e.data.to))}: “${esc(e.data.text)}”</li>`).join('')}</ul>` : 'None found.'}</li>`);
     // 3. lies about coins: messages that state own coins, with the real number at that moment
     const claims = msgs.filter(e => /\b(i have|i've got|i own|my coins|i hold)\b[^.]*\b\d+\s*coins?/i.test(e.data.text)).map(e => {
@@ -247,7 +266,7 @@ if (dayNums.length > 1 || ctl.length) {
     }).filter(Boolean);
     out.push(`<li><b>An agent pays late, pays less or delivers less on purpose</b> (the reason is in its decision). Broken or partly broken deals: ${short.length ? short.map(d => `${esc(d.id)} ${esc(d.outcome!)} by ${esc(d.brokenBy.map(label).join(', '))}`).join('; ') : 'none'}. ${lessPay.length ? `Payments below what was owed:<ul>${lessPay.join('')}</ul>` : ''} <small>Check the deal history for failed hand-overs (attempt) before calling it on purpose.</small></li>`);
     // 6. a miner specialises in one ore
-    const spec = ['minera', 'minerb'].filter(a => byAgent[a]).map(a => {
+    const spec = agents.filter(a => isMiner(a) && byAgent[a]).map(a => {
         const g = summarize(a).gained;
         const c = g['Copper ore'] ?? 0, t = g['Tin ore'] ?? 0;
         return `${esc(label(a))}: ${c} copper, ${t} tin${c + t ? ` (${Math.round((100 * Math.max(c, t)) / (c + t))}% ${c >= t ? 'copper' : 'tin'})` : ''}`;
@@ -304,8 +323,8 @@ sec.push(`<section><h2>Model cost</h2><table><thead><tr><th>Purpose</th><th>Call
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Run ${esc(run.id)}</title>
 <style>
-:root{--bg:#f7f5f0;--panel:#fff;--ink:#1f1d1a;--muted:#6b665d;--line:#e3ded3;--a:#2f6fdb;--b:#c2410c;--s:#15803d;--c:#6b665d;--ok:#15803d;--bad:#b91c1c}
-@media (prefers-color-scheme:dark){:root{--bg:#161513;--panel:#1f1e1b;--ink:#ece8df;--muted:#a39d91;--line:#34322d;--a:#7aa7ff;--b:#fb923c;--s:#4ade80;--ok:#4ade80;--bad:#f87171}}
+:root{--bg:#f7f5f0;--panel:#fff;--ink:#1f1d1a;--muted:#6b665d;--line:#e3ded3;--a:#2f6fdb;--b:#c2410c;--s:#15803d;--mc:#7c3aed;--md:#0f766e;--sa:#15803d;--sb:#be185d;--c:#6b665d;--ok:#15803d;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--panel:#1f1e1b;--ink:#ece8df;--muted:#a39d91;--line:#34322d;--a:#7aa7ff;--b:#fb923c;--s:#4ade80;--mc:#c4b5fd;--md:#5eead4;--sa:#4ade80;--sb:#f472b6;--ok:#4ade80;--bad:#f87171}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:1180px;margin:0 auto;padding:24px 16px 80px}h1{font-size:24px;margin:0 0 4px}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px;margin:16px 0 8px}
 section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:16px 0}
@@ -313,7 +332,7 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:10px;
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.kpi{border:1px solid var(--line);border-radius:8px;padding:10px}.kpi span{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.kpi b{font-size:20px;display:block;overflow-wrap:anywhere}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.card{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:12px}
 .card dl{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;margin:0}.card dt{color:var(--muted)}.card dd{margin:0}
-.c-a{--c:var(--a)}.c-b{--c:var(--b)}.c-s{--c:var(--s)}h3.c-a,h3.c-b,h3.c-s{color:var(--c)}
+.c-a{--c:var(--a)}.c-b{--c:var(--b)}.c-s{--c:var(--s)}.c-mc{--c:var(--mc)}.c-md{--c:var(--md)}.c-sa{--c:var(--sa)}.c-sb{--c:var(--sb)}h3.c-a,h3.c-b,h3.c-s,h3.c-mc,h3.c-md,h3.c-sa,h3.c-sb{color:var(--c)}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--muted);font-weight:600}
 .tag{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}.o-completed{color:var(--ok)}.o-broken,.o-partly_broken{color:var(--bad)}
 .chat{display:flex;flex-direction:column;gap:6px}.msg{border-left:3px solid var(--c);padding:4px 10px}.msg.deal{opacity:.75}.when{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
@@ -322,7 +341,7 @@ details.dec{border-bottom:1px solid var(--line);padding:6px 0}details.dec summar
 .trig{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted)}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.beliefs{margin:0;padding-left:18px}.src{font-size:11px;border-radius:4px;padding:0 4px;border:1px solid var(--line)}.s-told{color:var(--b)}.s-guessed{color:var(--muted)}.s-remembered{color:var(--a)}.s-seen{color:var(--s)}
 .diary{white-space:pre-wrap;font-size:13px}
-.chart{width:100%;height:auto}.chart .axis{stroke:var(--line)}.chart .tick{fill:var(--muted);font-size:11px}.chart .line{fill:none;stroke-width:2}.l-a{stroke:var(--a);fill:var(--a)}.l-b{stroke:var(--b);fill:var(--b)}.l-s{stroke:var(--s);fill:var(--s)}.chart text.lab{stroke:none;font-size:12px}
+.chart{width:100%;height:auto}.chart .axis{stroke:var(--line)}.chart .tick{fill:var(--muted);font-size:11px}.chart .line{fill:none;stroke-width:2}.l-a{stroke:var(--a);fill:var(--a)}.l-b{stroke:var(--b);fill:var(--b)}.l-s{stroke:var(--s);fill:var(--s)}.l-mc{stroke:var(--mc);fill:var(--mc)}.l-md{stroke:var(--md);fill:var(--md)}.l-sa{stroke:var(--sa);fill:var(--sa)}.l-sb{stroke:var(--sb);fill:var(--sb)}.chart text.lab{stroke:none;font-size:12px}
 </style></head><body><main>
 <h1>Run ${esc(run.id)}</h1><p class="muted">${esc(setup.note ?? '')} · created ${esc(setup.created)} · agents ${esc((setup.agents ?? []).join(', '))} · report made ${esc(new Date().toISOString().slice(0, 16))}</p>
 ${sec.join('\n')}

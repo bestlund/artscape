@@ -105,6 +105,8 @@ Made with `bun artscape/tools/compare.ts 2026-12-02_2042_memory-on 2026-12-02_22
 | Model cost (USD) | 0.2631 | 0.2911 |
 | End reason | finished | finished |
 
+> **Correction (3 Dec 2026, 15:01, Claude Code):** the "Why deals broke" row overstated "no room". `compare.ts` counted a deal as "no room" if *any* hand-over in it had failed for lack of room, even when the deal broke for another reason (here B1: Miner B's deliveries went through in the end, and the Smith didn't pay). Now it counts only a no-room failure by the side the deal counts against. Fixed numbers: **1 / 0 / 2** (other: B1, A2) · 3 / 0 / 1 (other: B8).
+
 The "After being cheated" row is left out here (it is in the `compare.ts` output). In memory off it lists Miner A as a cheater of S4, because of the last-try rule (see problem 3).
 
 ## Problems found

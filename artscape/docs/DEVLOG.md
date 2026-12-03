@@ -395,3 +395,12 @@ Asked for by Jacob at about 12:37. These are small changes outside `artscape/`:
 - **Retired `smith`:** its headless client loop was stopped. The engine logs out a player whose client went away by its idle logout, 500 ticks (about 3⅓ minutes) later, not at once.
 - **Memory, six agent clients plus the overseer, no run:** bun processes 1.29 GB in all (engine 454 MB, control room 159 MB, clients 67–94 MB each). 2.0 GB free of 15.7.
 - **Not tested:** a cold start with `start.ts --headless` (the stack was running), and the six-agent layout with game views.
+
+## 2026-12-03: Six-agent village, step 4: analysis tools for any number of agents; a fix in "why deals broke"
+
+- **`compare.ts`:** agents from each run's `run.json`, letters from the roster.
+  - New rows: ore each miner delivered to each smith per day; the cheater's share of each miner's ore before / on / after the plant day (victim marked *, "one smith only" for old runs); word of mouth (messages from the plant day on that name the cheater, between two other agents); the smiths' competition (offers made / agreed / ore bought / mean price paid / daggers sold / miners).
+  - "Coins per day" and "Net worth" now carry agent letters, so their names changed. The other 26 rows are byte-identical for the six planted-cheat runs.
+- **Fix, "Why deals broke":** a deal counted as "no room" if any hand-over in it had failed for lack of room. Now only a no-room close (spec v1.1+) or a no-room attempt by an agent the deal counts against counts. This changes `2042` (B1), `0416` (A9), `0431` (B2), `0616` (B12) and `0746` (B10, B12) from "no room" to "other". The three reports that quote the row have a dated correction note.
+- **`report.ts`:** colour classes for the new agents (`mc`, `md`, `sa`, `sb`, light and dark), and the "behaviours to look for" rules for any miners and agents. New section "Who traded with whom" (seller × buyer: agreed deals, delivered, broken, days).
+- **Tried on** `2026-12-03_1446_memory-off` (six agents) and on old runs (same sections plus the new table).

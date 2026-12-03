@@ -1,6 +1,6 @@
 # The six-agent village: plan
 
-**Status: v0.2, approved by Jacob on 3 Dec 2026 at 12:15** ("this all sounds good. go"): every recommendation in section 3 holds. **Build step 1 done** (3 Dec, 12:19–12:55: roster, four accounts, mine test; see the session log, entries 21–27). **Build step 2 done** (14:15–14:25: the texts; printout in `reports/2026-12-03-six-agent-prompts.md`, session log entry 29). **Build step 3 done** (14:37–14:45: control room with six tiles, the old Smith retired, memory measured; session log entry 32). Waiting for Jacob's OK for step 4.
+**Status: v0.2, approved by Jacob on 3 Dec 2026 at 12:15** ("this all sounds good. go"): every recommendation in section 3 holds. **Build step 1 done** (3 Dec, 12:19–12:55: roster, four accounts, mine test; see the session log, entries 21–27). **Build step 2 done** (14:15–14:25: the texts; printout in `reports/2026-12-03-six-agent-prompts.md`, session log entry 29). **Build step 3 done** (14:37–14:45: control room with six tiles, the old Smith retired, memory measured; session log entry 32). **Steps 4 and 5 done** while Jacob was away and had given the go-ahead (14:45–15:01: the tools, and a first live day with all six; session log entries 34–39). A longer test run (memory on, 3 days, with the plant) is under way.
 
 Written by Claude Code on 3 Dec 2026, after Jacob's "go with 3" and "write the plan for the 6 agent village … i want to be in the loop … document the iterations".
 

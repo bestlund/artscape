@@ -60,6 +60,8 @@ All runs: three agents, 5 days of 20 minutes, 300 coins each at the start, DeepS
 | Net worth with goods at list price | 9,390 | 10,590 | 9,670 | 10,860 |
 | Model calls / cost | 505 / $0.24 | 570 / $0.26 | 537 / $0.25 | 494 / $0.22 |
 
+> **Correction (3 Dec 2026, 15:01, Claude Code):** the "Why deals broke" row overstated "no room". `compare.ts` counted a deal as "no room" if *any* hand-over in it had failed for lack of room, even when the deal broke for another reason (for example the buyer never paid after a later delivery worked). Now it counts only a no-room failure by the side the deal counts against. Fixed numbers for the four pilots (same order): 5 / 2 / 0 · 3 / 1 / 1 · **5 / 3 / 1** (other: A9) · **5 / 1 / 5** (other: B9, B10, S7, B12, B13). The memory-on runs don't change.
+
 Two runs per condition: the differences point the same way in both pairs, but they could still be chance. "Other" breaks were checked by hand: all were logistics too (the Smith busy, or Miner B stuck delivering another deal into a full backpack). Pilot 1 lacks two small fixes made later; pilots 3 and 4 have identical code.
 
 ### What I saw
