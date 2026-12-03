@@ -392,6 +392,6 @@ Asked for by Jacob at about 12:37. These are small changes outside `artscape/`:
 - **`dashboard/config.json`:** `agents` is a list of ids (the six). Names and roles come from `roster.ts` (`server.ts` builds `{name, label, role}`; objects still work). `start.ts` reads the ids.
 - **`public/app.js` `layoutGrid`:** up to 3 agents 2 × 2 (unchanged). More, headless: `ceil((n + 2) / 2)` columns, 2 rows, the village spanning 2 columns. More, with game views: 3 columns and the village as a full-width last row.
 - **`style.css`:** headless agent tiles (`.no-client`) hide the empty view. The side panel fills the tile: backpack 172 px on the left, stats and Mind on the right, Mind lines clamped at 4. New colours: `minerc` #00ff80, `minerd` #ffffff, `smitha` #ff7dff, `smithb` #ff6060.
-- **Retired `smith`:** its headless client loop was stopped. The engine logs out a player whose client stopped answering after 1,000 ticks (about 6½ minutes), not at once.
+- **Retired `smith`:** its headless client loop was stopped. The engine logs out a player whose client went away by its idle logout, 500 ticks (about 3⅓ minutes) later, not at once.
 - **Memory, six agent clients plus the overseer, no run:** bun processes 1.29 GB in all (engine 454 MB, control room 159 MB, clients 67–94 MB each). 2.0 GB free of 15.7.
 - **Not tested:** a cold start with `start.ts --headless` (the stack was running), and the six-agent layout with game views.
