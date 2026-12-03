@@ -75,6 +75,37 @@ A few of them (live numbers at 02:20; "≈ $ per decision" assumes 2,500 prompt 
 - **off:** 0 thinking tokens, 3 s, 3× cheaper, but more passive (see above).
 - **Problem found in the game:** in the Smith's busiest moment (three open deals and a trade), DeepSeek twice thought until the 4,000-token limit (40 s) and gave no answer. **Fix:** after an empty answer, the brain asks once more with thinking off. These decisions are marked `thinkingOff: true` in the logs.
 
+## Thinking limit (3 Dec 2026)
+
+Decided by Claude Code at 11:38 on 3 Dec, under Jacob's "go with 3". **`maxTokens` 4,000 → 12,000 (and the call timeout 120 → 180 s).** The thinking-off retry stays as a safety net.
+
+**Why:** at 4,000 the share of decisions that ran out of thinking room differed between the conditions, so the memory-off agents made more of their decisions without thinking.
+
+| Six planted-cheat runs (2–3 Dec) | Memory on | Memory off |
+|---|---|---|
+| Decision calls with thinking | 1,372 | 1,355 |
+| Thought until 4,000 tokens, no answer | 86 (6.3%) | 158 (11.7%) |
+
+Replies, ratings, reflections and questionnaires never hit the limit. The cut calls cost 0.31 USD of 1.71 and about 35 s each, and gave nothing. Two-thirds were the Smith's.
+
+**Not loops:** the cut thinking texts repeat sentences no more often than long thinking texts that finished (under 1%). They are real planning, mostly backpack and deal arithmetic.
+
+**Replay** (`artscape/tools/replay.ts`, `runs/replay/20261203_1128_limit` and `_1129_ok`): the saved prompts sent again, no game needed.
+
+| Replayed | max_tokens | Finished | Valid | Thinking tokens p50 / p90 / max | Seconds p50 / p90 |
+|---|---|---|---|---|---|
+| 40 cut prompts (20 per condition) | 16,000 | 40 | 40 | 2,648 / 6,121 / 9,403 | 30 / 60 |
+| 40 ordinary prompts (control) | 4,000 | 38 | 38 | 1,030 / 3,468 / 4,000 | 13 / 34 |
+| the same 40 ordinary prompts | 16,000 | 40 | 40 | 938 / 3,380 / 4,038 | 12 / 36 |
+
+- Of the 40 cut prompts, 24 would fit under 4,000 when asked again, 38 under 8,000 and all 40 under 12,000. With memory off they need more (p50 3,924 vs 1,580).
+- **A higher limit doesn't make ordinary calls think longer** (mean 1,539 thinking tokens at 4,000, 1,394 at 16,000, same prompts). So the limit only matters for the calls that would have been cut, and it doesn't raise the cost: a cut call plus its retry cost about 0.0016 USD, a finished long call about 0.0011.
+- **The fallback changes decisions:** the replay chose the same action as the run's thinking-off answer in 22 of 40 cases, against 28 of 40 when an ordinary prompt is simply asked again.
+
+**Side effect, handled:** a long decision can now take up to about 110 s, longer than a partner's trade request waits (60 s). So an agent now accepts trades while its model is still thinking (`loop.ts`, `decideWhileServing`, logged as `receiveTrade` with `duringDecision: true`).
+
+**What stays different:** memory-off agents still think longer in busy situations, and so lose more game time to thinking. That is an effect of the condition, not of a setting, and the logs record the time of every call (`ms`).
+
 ## What a run costs (measured)
 
 | What | Measured | Run |

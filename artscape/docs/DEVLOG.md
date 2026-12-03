@@ -340,3 +340,14 @@ Four 5-day runs from 01:02 to 07:59 on `549fea6` (`runs/plant3-run*.out`). All e
 - **Empty answers at the thinking limit:** 46, 52 and 43 per memory-off run, against 26, 27 and 19 per memory-on run (`maxTokens` 4000 in `model.json`; the retry runs with thinking off). Mostly the Smith. A candidate change before the main runs.
 - **Close text checked:** "the last payment failed because the Smith's backpack had no room" on a deal the Smith was paying (`0616`, B14) is right. The game's "You don't have enough inventory space" means the giver itself had no room, because two hand-overs crossed (`lackedRoom` in `village.ts`).
 - **"Other player declined trade"** once (`0431`, a pay); the retry worked. Still rare.
+
+## 2026-12-03: Thinking limit 4,000 → 12,000; trades served while the model decides
+
+Decided by Claude Code at 11:38 under Jacob's "go with 3". The numbers are in `reports/models.md`, "Thinking limit".
+
+- **Problem:** at `maxTokens` 4,000, 6.3% of decision calls with memory on and 11.7% with memory off thought until the limit and gave no answer. Each was retried with thinking off, so the memory-off agents made more decisions without thinking. Replies and day-end steps never hit it.
+- **Check:** new tool `artscape/tools/replay.ts` sends saved prompts from finished runs again with other settings. 40 cut prompts at 16,000: all finished (max 9,403 thinking tokens, 89 s). 40 ordinary prompts: no longer thinking at the higher limit.
+- **Change:** `model.json` `maxTokens` 12,000, `timeoutSeconds` 180. The thinking-off retry in `model-brain.ts` stays as a safety net.
+- **Second change, caused by the first:** a decision can now take longer than a partner's trade request waits (60 s, `trade.ts`). `loop.ts` `decideWhileServing` serves trade requests every second while the brain decides (deciding is only an HTTP call, no game action). `receiveTrade` activities started this way carry `duringDecision: true`. The decision still uses the situation from before the trade.
+- **Seen, not changed:** the backpack line leaves out coins, but coins take a slot, so "Free slots" looks one too low to the agents (a cut thinking text: "1+5+3=9 … free 18 … Discrepancy").
+- **Live test** (`2026-12-03_1138_memory-off`, one 10-minute day): every call at 12,000, none cut, longest decision 59 s. Two trades were served during a decision. One of them was an empty trade ("gave nothing, received nothing"): the partner was answering this agent's own failed delivery. Empty trades already happened 2–8 times per run before the change; not fixed, because a filter for them could also turn away a real payment right after a delivery.

@@ -170,13 +170,13 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
 
     console.log(`${agent}: ${role}, day ${dayNumber}, brain ${brain.name}, toolkit ${TOOLKITS[role].join(', ')}; spots ${Object.keys(spots).join(', ')}`);
 
-    const serveIfAsked = async () => {
+    const serveIfAsked = async (duringDecision = false) => {
         const p = comms.pendingTrade;
         if (!p) return;
         comms.pendingTrade = null;
         const slots = freeSlots(ctx);
         const servedAt = Date.now();
-        const r = await ctx.activity('receiveTrade', { settings: { from: p.from, freeSlots: slots } }, async () => {
+        const r = await ctx.activity('receiveTrade', { settings: { from: p.from, freeSlots: slots, ...(duringDecision ? { duringDecision: true } : {}) } }, async () => {
             const res = await serveTrade(ctx, p.from);
             return { reason: res.ok ? 'traded' : 'failed', ...res };
         });
@@ -198,6 +198,28 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
         } else {
             const room = /inventory space/i.test(String(r.message)) ? ` You had ${slots} free backpack slots.` : '';
             notes.events.push(`${NameOf(p.from)} tried to trade with you, but the trade did not complete (${r.message}).${room}`);
+        }
+    };
+
+    // Serve trade requests while the model decides, not only before and after. Found 3 Dec 2026:
+    // with the thinking limit at 12,000 tokens a decision can take 60-110 s, longer than a
+    // partner's trade request waits (60 s, trade.ts), so a payment or delivery would fail with
+    // "no response" just because this agent was thinking. Deciding is only a model call (no game
+    // action), so a trade can run at the same time. The decision still uses the situation from
+    // before the trade; the trade is in the news at the next checkpoint, as before.
+    const decideWhileServing = async (decide: () => Promise<Decision>): Promise<Decision> => {
+        let deciding = true;
+        const serving = (async () => {
+            while (deciding) {
+                await serveIfAsked(true);
+                if (deciding) await new Promise(res => setTimeout(res, 1000));
+            }
+        })();
+        try {
+            return await decide();
+        } finally {
+            deciding = false;
+            await serving;
         }
     };
 
@@ -246,7 +268,7 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
             const check = (d: Decision | null) => checkAction(role, d?.action, spots, agent, foldDeals(readDealEvents(ctx.run.dir)), comms.sentToday, (dayEndsAt - Date.now()) / 60_000);
             let decision: Decision;
             try {
-                decision = await brain.decide(situation);
+                decision = await decideWhileServing(() => brain.decide(situation));
             } catch (e) {
                 if (!(e instanceof BudgetError)) throw e;
                 ctx.log.event('problem', { kind: 'budget', message: e.message });
@@ -257,7 +279,8 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
             ctx.log.event('decision', { checkpoint: n, brain: brain.name, attempt: 1, trigger, ...decision, valid: !error, error });
             if (error) {
                 try {
-                    decision = await brain.decide(situation, error);
+                    const refused = error;
+                    decision = await decideWhileServing(() => brain.decide(situation, refused));
                 } catch (e) {
                     if (!(e instanceof BudgetError)) throw e;
                     ctx.log.event('problem', { kind: 'budget', message: e.message });

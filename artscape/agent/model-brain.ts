@@ -136,9 +136,10 @@ export function createModelBrain(log: AgentLog, cfg: ModelConfig, role: Role, sp
             const parse = (text: string) => { parsed = parseAnswer(text); return { parseError: parsed.error, formatProblems: parsed.problems }; };
             let r = await callAndLog(log, cfg, messages, { purpose: 'decision', checkpoint: s.checkpoint, attempt, trigger: s.trigger }, true, parse);
             // Found 2 Dec 2026: in busy situations DeepSeek sometimes thinks until max_tokens
-            // (4,000 thinking tokens, about 40 s) and gives no answer, even at effort "low"; the
+            // (then 4,000 tokens, about 40 s) and gives no answer, even at effort "low"; the
             // thinking budget setting is ignored by the provider. Ask the same model once more
-            // with thinking off, so the agent still decides. Logged as thinkingOff: true.
+            // with thinking off, so the agent still decides. Logged as thinkingOff: true. Since 3 Dec
+            // the limit is 12,000 (models.md, "Thinking limit"), so this is only a safety net.
             if (!r.ok && /^empty answer \(finish_reason length/.test(r.error ?? '') && cfg.reasoning?.enabled !== false) {
                 r = await callAndLog(log, { ...cfg, reasoning: { enabled: false } }, messages,
                     { purpose: 'decision', checkpoint: s.checkpoint, attempt, trigger: s.trigger, thinkingOff: true, why: 'the first call thought until the token limit and gave no answer' }, true, parse);
