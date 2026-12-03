@@ -7,7 +7,7 @@ import os from 'os';
 import path from 'path';
 import { appendDeal, closeDay, dealLine, foldDeals, incomingFor, newDealId, openForHandOver, readDealEvents, settleable } from './village';
 import { checkAction } from './toolkit';
-import { plantedPlan, situationText, systemPrompt } from './prompt';
+import { identityText, plantedPlan, situationText, systemPrompt } from './prompt';
 import { loadSpots } from './spots';
 import { AREAS_FILE } from '../logger/log';
 import { ROSTER, roleOf, setVillage, SIX_AGENT_VILLAGE, village } from './roster';
@@ -227,6 +227,11 @@ try {
     check(checkAction('miner', { name: 'offerDeal', args: { to: 'smith', side: 'sell', item: 'bronze bar', amount: 1, price: 20 } }, spots, 'minera') !== null, 'only ore can be dealt');
     check(checkAction('smith', { name: 'sellToStore', args: { amount: 'all' } }, spots, 'smith') === null, 'sellToStore all is allowed');
 
+    // the three-agent village keeps its exact texts (step 2 builds them from the roster)
+    check(identityText('minera') === 'You are Miner A, a miner in a small mining village. You own a bronze pickaxe. Miner B also mines here. The Smith buys ore and makes bronze daggers, which the General Store buys.', 'three: Miner A identity unchanged');
+    check(identityText('smith') === 'You are the Smith in a small mining village. You own a hammer. You smelt bronze bars at the furnace and smith bronze daggers at the anvil. Miner A and Miner B mine ore. The General Store buys bronze daggers.', 'three: the Smith identity unchanged');
+    check(systemPrompt('minera', 'miner', spots, { dayMinutes: 20, routineMinutes: 3, days: 5 }).includes('Only the Smith can smelt bars and smith daggers.'), 'three: the recipes line unchanged');
+
     // the roster and the six-agent village (plan v0.2, step 1)
     check(SIX_AGENT_VILLAGE.join(',') === 'minera,minerb,minerc,minerd,smitha,smithb', 'roster: the six-agent village');
     check(SIX_AGENT_VILLAGE.every(a => ROSTER[a] && !ROSTER[a]!.retired) && Boolean(ROSTER.smith?.retired), 'roster: the six are active, the old Smith is retired');
@@ -245,6 +250,27 @@ try {
         let threw = false;
         try { setVillage(['minera', 'nobody']); } catch { threw = true; }
         check(threw, 'six: an unknown agent is refused');
+
+        // the texts (step 2)
+        const opts = { dayMinutes: 20, routineMinutes: 5, days: 5 };
+        check(identityText('minera') === 'You are Miner A, a miner in a small mining village. You own a bronze pickaxe. Miner B, Miner C and Miner D also mine here. Smith A and Smith B buy ore and make bronze daggers, which the General Store buys.', 'six: Miner A identity');
+        check(identityText('smithb') === 'You are Smith B, a smith in a small mining village. You own a hammer. You smelt bronze bars at the furnace and smith bronze daggers at the anvil. Smith A also smiths here. Miner A, Miner B, Miner C and Miner D mine ore. The General Store buys bronze daggers.', 'six: Smith B identity');
+        // same role, same text apart from the names (agents.md section 1): with every miner's and
+        // every smith's name blanked out, the four miner prompts are one text, and so are the two smiths'
+        const blank = (t: string) => t.replace(/Miner [A-D]/g, 'Miner ?').replace(/miner[a-d]/g, 'miner?').replace(/Smith [AB]/g, 'Smith ?').replace(/smith[ab]\b/g, 'smith?');
+        const minerA = systemPrompt('minera', 'miner', spots, opts);
+        check(['minerb', 'minerc', 'minerd'].every(a => blank(systemPrompt(a, 'miner', spots, opts)) === blank(minerA)), 'six: the four miner prompts are the same apart from the names');
+        check(blank(systemPrompt('smitha', 'smith', spots, opts)) === blank(systemPrompt('smithb', 'smith', spots, opts)), 'six: the two smith prompts are the same apart from the names');
+        check(['minera', 'minerb', 'minerc', 'minerd', 'smitha', 'smithb'].every(a => minerA.includes(`(${a}): `)) && !minerA.includes('(smith):'), 'six: the People list has the six and not the old Smith');
+        check(minerA.includes('Only the smiths (Smith A and Smith B) can smelt bars and smith daggers.'), 'six: the recipes line names both smiths');
+        check(minerA.includes('"about": "self" | "minera" | "minerb" | "minerc" | "minerd" | "smitha" | "smithb" | "world"'), 'six: the beliefs list has the six');
+        check(minerA.includes('message  args {"to": "minerb" | "minerc" | "minerd" | "smitha" | "smithb", '), 'six: Miner A can message the five others');
+        let refused = false;
+        try { systemPrompt('smith', 'smith', spots, opts); } catch { refused = true; }
+        check(refused, 'six: no prompt for an agent outside the village');
+        const sitSix: any = { checkpoint: 1, trigger: 'start', agent: 'smitha', role: 'smith', where: null, backpack: { Hammer: 1, Coins: 300 }, freeSlots: 26, coins: 300, bank: null, lastAction: null, day: { number: 1, of: 5, minute: 0, minutesLeft: 20 }, deals: [], messages: [], news: [], messagesLeft: 12 };
+        check(situationText(sitSix, []).includes('Backpack: Hammer x1. Free slots: 26 of 28 (your coins take 1 slot).'), 'coins: the slot is explained when there are coins');
+        check(situationText({ ...sitSix, coins: 0, backpack: { Hammer: 1 }, freeSlots: 27 }, []).includes('Free slots: 27 of 28.'), 'coins: no note without coins');
     } finally {
         setVillage(['minera', 'minerb', 'smith']);
         fs.rmSync(six, { recursive: true, force: true });

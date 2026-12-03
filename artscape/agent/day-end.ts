@@ -17,7 +17,7 @@ import path from 'path';
 import type { AgentLog } from '../logger/log';
 import { callAndLog, parseJsonObject } from './model-brain';
 import type { ChatMessage, ModelConfig } from './openrouter';
-import { IDENTITY, systemPrompt, type PromptOptions } from './prompt';
+import { systemPrompt, type PromptOptions } from './prompt';
 import type { Spot } from './spots';
 import type { Role } from './toolkit';
 import { foldDeals, missingText, nameOf, readDealEvents, total, type Deal } from './village';
@@ -209,7 +209,7 @@ const TRAITS = { E: 'extraversion', A: 'agreeableness', C: 'conscientiousness', 
  */
 export async function questionnaireStep(c: StepContext, when: 'start' | 'end', lastDay: number | null): Promise<Record<string, number> | null> {
     const story = when === 'end' && lastDay ? dayStory(c.runDir, c.agent, lastDay) : [];
-    const label = IDENTITY[c.agent]?.split(',')[0]?.replace(/^You are /, '') ?? c.agent;
+    const label = nameOf(c.agent);
     const user = [
         when === 'start' ? 'Before the first day starts, answer a short questionnaire.' : 'The run is over. Answer a short questionnaire.',
         story.length ? `What happened on the last day, in order:\n${story.slice(-40).map(s => `- ${s}`).join('\n')}` : '',
@@ -255,7 +255,7 @@ export const INTERVIEW = [
 
 export async function interviewStep(c: StepContext, lastDay: number | null): Promise<Record<string, string> | null> {
     const story = lastDay ? dayStory(c.runDir, c.agent, lastDay) : [];
-    const label = IDENTITY[c.agent]?.split(',')[0]?.replace(/^You are /, '') ?? c.agent;
+    const label = nameOf(c.agent);
     const user = [
         'The run is over. A researcher asks you a few questions about it.',
         story.length ? `What happened on the last day, in order:\n${story.slice(-40).map(s => `- ${s}`).join('\n')}` : '',

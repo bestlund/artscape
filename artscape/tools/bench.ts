@@ -27,12 +27,15 @@ import { checkAction, type Role } from '../agent/toolkit';
 import { foldDeals, dealLine, type DealEvent } from '../agent/village';
 import type { Situation } from '../agent/loop';
 import { BudgetError } from '../agent/budget';
+import { setVillage } from '../agent/roster';
 
 const arg = (name: string, fallback: string) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const reps = Number(arg('reps', '3'));
 const only = arg('only', '').split(',').filter(Boolean);
 const onlyScenarios = arg('scenarios', '').split(',').filter(Boolean);
 const spots = loadSpots(AREAS_FILE);
+// The scenarios below were written for the three-agent village (2 Dec 2026), so the prompts use it.
+setVillage(['minera', 'minerb', 'smith']);
 
 // ---- configurations ----
 interface Config { name: string; cfg: ModelConfig; group: 'model' | 'provider' | 'thinking' }

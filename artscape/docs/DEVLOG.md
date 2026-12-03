@@ -376,3 +376,13 @@ Asked for by Jacob at about 12:37. These are small changes outside `artscape/`:
 - **`::mine`** (2632, 3144), **`::furnace`** (2615, 3080, the east side) and **`::lumbridge`** (the old home): new debugprocs in `content/scripts/artscape/scripts/artscape_commands.rs2`. The `::commands` travel page lists them.
 - `artscape/skip-tutorial.ts` now reports arrival in Yanille.
 - **Applied:** `::rebuild` (18 s), then `::reboot` (restart loop, back in 30 s). All five commands tested with the overseer. The new spawn isn't tested live yet (it needs a new character or a death).
+
+## 2026-12-03: Six-agent village, step 2: the texts from the roster
+
+- **`prompt.ts`:** `identityText(agent)` replaces the `IDENTITY` table. It is one template per role, built from `village()`. The people list, the recipes line ("Only the smiths (Smith A and Smith B) …" / "Only the Smith …") and the beliefs' `about` list come from the village too. `systemPrompt` refuses an agent outside the village.
+- **The three-agent village is unchanged:** its system prompts were compared with the pre-step-1 `prompt.ts` (temporary copy, deleted afterwards) and are byte-identical in all 9 variants. The selftest keeps the exact old identity texts.
+- **Coins wording** (plan question 6): the situation's backpack line ends "(your coins take 1 slot)" when the backpack holds coins. Coins take a slot but aren't in the item list, which confused the Smith once ("1+5+3=9 … free 18 … Discrepancy").
+- **Bug fixed:** `day-end.ts` cut the Mini-IPIP/interview label ("Answer as …") from the identity at the first comma. The Smith's identity has no comma, so its label was the whole identity. Now `nameOf(agent)`. This affected only the Smith's questionnaire and interview prompts in earlier runs.
+- **The village is set in every process that builds prompts:** `run.ts` (day-end steps), `tools/interview.ts` (from the run's `controller.json`) and `tools/bench.ts` (the three-agent village of its scenarios).
+- **New tool `artscape/tools/prompts.ts`:** prints what the model reads for a village (identities, full system prompts, a situation, the plant texts), optionally as markdown (`--md=`).
+- **Tests:** 106 of 106. New: the six-agent identities, all four miner prompts the same once names are blanked out (and both smith prompts), the lists, the refusal outside the village, the coins note.

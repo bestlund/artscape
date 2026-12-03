@@ -12,6 +12,7 @@ import { AgentLog, openRun } from '../logger/log';
 import { loadModelConfig } from '../agent/openrouter';
 import { loadSpots } from '../agent/spots';
 import { interviewStep, readMemory } from '../agent/day-end';
+import { roleOf, setVillage } from '../agent/roster';
 
 const id = process.argv.slice(2).find(a => !a.startsWith('-'));
 if (!id) { console.error('Usage: bun artscape/tools/interview.ts <run-id>'); process.exit(1); }
@@ -20,6 +21,7 @@ const ctlFile = path.join(run.dir, 'controller.json');
 if (!fs.existsSync(ctlFile)) { console.error('No controller.json: not a run made by run.ts'); process.exit(1); }
 const ctl = JSON.parse(fs.readFileSync(ctlFile, 'utf8'));
 const cfg = ctl.model ?? loadModelConfig();
+setVillage(ctl.agents); // the run's own village, so the prompts name the same people
 const spots = loadSpots(path.join(run.dir, 'files', 'config', 'areas.json'));
 const lastDay = Math.max(...fs.readFileSync(path.join(run.dir, 'agents', 'controller.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(e => e.type === 'day.start').map(e => e.data.day));
 
@@ -27,7 +29,7 @@ await Promise.all((ctl.agents as string[]).map(async agent => {
     const log = new AgentLog(run, agent);
     log.note('post-run interview asked afterwards with artscape/tools/interview.ts (the run ended before run.ts asked it)');
     const answers = await interviewStep({
-        log, cfg, runDir: run.dir, agent, role: agent.startsWith('miner') ? 'miner' : 'smith', spots,
+        log, cfg, runDir: run.dir, agent, role: roleOf(agent), spots,
         prompt: { dayMinutes: ctl.dayMinutes, routineMinutes: ctl.routineMinutes, days: ctl.days, memory: ctl.memory ? readMemory(run.dir, agent) : null },
     }, Number.isFinite(lastDay) ? lastDay : null);
     log.close();

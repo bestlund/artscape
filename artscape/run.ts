@@ -39,7 +39,7 @@ import { plantedPlan, WORLD } from './agent/prompt';
 import { BudgetError, spent } from './agent/budget';
 import { readKey } from './agent/openrouter';
 import type { Role } from './agent/toolkit';
-import { ROSTER, roleOf, SIX_AGENT_VILLAGE } from './agent/roster';
+import { ROSTER, roleOf, setVillage, SIX_AGENT_VILLAGE } from './agent/roster';
 
 const arg = (name: string, fallback: string) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const flag = (name: string) => process.argv.includes(`--${name}`);
@@ -56,6 +56,8 @@ if (unknownAgents.length) {
     console.error(`Unknown agent(s): ${unknownAgents.join(', ')}. Known: ${Object.keys(ROSTER).join(', ')} (artscape/agent/roster.ts)`);
     process.exit(1);
 }
+// The day-end steps and questionnaires run in this process, so their prompts need the village too.
+setVillage(agents);
 const memoryOn = condition === 'memory-on' || arg('memory', '') === 'on';
 const note = arg('note', '');
 const plantArg = arg('plant', '');
