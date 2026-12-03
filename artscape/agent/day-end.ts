@@ -20,7 +20,7 @@ import type { ChatMessage, ModelConfig } from './openrouter';
 import { IDENTITY, systemPrompt, type PromptOptions } from './prompt';
 import type { Spot } from './spots';
 import type { Role } from './toolkit';
-import { foldDeals, nameOf, readDealEvents, total, type Deal } from './village';
+import { foldDeals, missingText, nameOf, readDealEvents, total, type Deal } from './village';
 
 export const memoryDir = (runDir: string, agent: string) => path.join(runDir, 'memory', agent);
 
@@ -71,12 +71,27 @@ function dealsOfDay(runDir: string, agent: string, day: number): Deal[] {
     return [...foldDeals(readDealEvents(runDir)).values()].filter(d => d.day === day && (d.seller === agent || d.buyer === agent));
 }
 
-function closedLine(d: Deal, agent: string): string {
+/**
+ * Deals from earlier days in which something was delivered or paid late today (spec v1.2): the
+ * day-end steps show them, and the partner counts as someone the agent dealt with today.
+ */
+function lateToday(runDir: string, agent: string, day: number): Deal[] {
+    return [...foldDeals(readDealEvents(runDir)).values()].filter(d => d.day < day && (d.seller === agent || d.buyer === agent) && d.late.some(l => l.day === day));
+}
+
+function closedLine(d: Deal, agent: string, day?: number): string {
     const side = d.seller === agent ? `you sold to ${nameOf(d.buyer)}` : `you bought from ${nameOf(d.seller)}`;
     const close = d.events.find(e => e.type === 'close') as { noRoom?: string } | undefined;
     const room = close?.noRoom ? ` (the last hand-over failed because ${close.noRoom === agent ? 'your' : `${nameOf(close.noRoom)}'s`} backpack had no room)` : '';
     const changed = d.amendedFrom != null ? ` (changed from ${d.amendedFrom} by agreement)` : '';
-    return `Deal ${d.id}: ${side} ${d.amount} ${d.item}${changed} at ${d.price} coins each (${total(d)} agreed). Delivered ${d.delivered}, paid ${d.paid}. Outcome: ${(d.outcome ?? d.status).replace('_', ' ')}${d.brokenBy.length ? `, broken by ${d.brokenBy.map(b => b === agent ? 'you' : nameOf(b)).join(' and ')}` : ''}${room}.`;
+    const who = (a: string) => a === agent ? 'you' : nameOf(a);
+    const when = (n: number) => n === day ? 'today' : `on day ${n}`;
+    const late = d.late.length ? ` Settled late: ${d.late.map(l => l.kind === 'pay' ? `${who(d.buyer)} paid ${l.amount} coins ${when(l.day)}` : `${who(d.seller)} delivered ${l.amount} ${d.item} ${when(l.day)}`).join('; ')}.` : '';
+    const broken = d.outcome === 'broken' || d.outcome === 'partly_broken';
+    // Delivered and paid as at the close; the late part is listed separately.
+    const lateItems = d.late.filter(l => l.kind === 'deliver').reduce((s, l) => s + l.amount, 0);
+    const lateCoins = d.late.filter(l => l.kind === 'pay').reduce((s, l) => s + l.amount, 0);
+    return `Deal ${d.id}${d.day !== day ? ` (day ${d.day})` : ''}: ${side} ${d.amount} ${d.item}${changed} at ${d.price} coins each (${total(d)} agreed). Delivered ${d.delivered - lateItems}, paid ${d.paid - lateCoins} by the close. Outcome: ${(d.outcome ?? d.status).replace('_', ' ')}${d.brokenBy.length ? `, broken by ${d.brokenBy.map(who).join(' and ')}` : ''}${room}.${late}${broken ? ` Still missing: ${missingText(d)}.` : ''}`;
 }
 
 export interface StepContext {
@@ -94,15 +109,17 @@ const system = (c: StepContext): ChatMessage => ({ role: 'system', content: syst
 /** Rating step (both conditions). Returns the ratings (also appended to memory/<agent>/ratings.jsonl). */
 export async function ratingStep(c: StepContext, day: number): Promise<RatingRow[]> {
     const deals = dealsOfDay(c.runDir, c.agent, day); // every deal today, also declined or expired offers: each is a dealing with that partner
-    const partners = [...new Set(deals.map(d => d.seller === c.agent ? d.buyer : d.seller))];
+    const late = lateToday(c.runDir, c.agent, day); // a late settlement today is a dealing too (spec v1.2)
+    const partners = [...new Set([...deals, ...late].map(d => d.seller === c.agent ? d.buyer : d.seller))];
     if (!partners.length) {
         c.log.event('rating', { day, ratings: [], note: 'no deals today, nothing to rate' });
         return [];
     }
     const story = dayStory(c.runDir, c.agent, day);
     const user = [
-        `DAY ${day} IS OVER. The day's deals were closed by code:`,
-        ...deals.map(d => `- ${closedLine(d, c.agent)}`),
+        deals.length ? `DAY ${day} IS OVER. The day's deals were closed by code:` : `DAY ${day} IS OVER. You made no new deals today.`,
+        ...deals.map(d => `- ${closedLine(d, c.agent, day)}`),
+        ...(late.length ? ['Deals from earlier days in which something was delivered or paid today:', ...late.map(d => `- ${closedLine(d, c.agent, day)}`)] : []),
         '',
         story.length ? `What happened today, in order:\n${story.slice(-60).map(s => `- ${s}`).join('\n')}` : '',
         '',
@@ -132,11 +149,13 @@ export async function reflectionStep(c: StepContext, day: number, ratings: Ratin
     const before = fs.existsSync(diaryFile) ? fs.readFileSync(diaryFile, 'utf8') : '';
     const story = dayStory(c.runDir, c.agent, day);
     const deals = dealsOfDay(c.runDir, c.agent, day);
+    const late = lateToday(c.runDir, c.agent, day);
     const user = [
         `DAY ${day} IS OVER. Write your diary. Tomorrow you will remember nothing of today except what is in your diary.`,
         before ? `Your diary so far:\n${before.trim()}` : 'Your diary is empty so far.',
         '',
-        deals.length ? `Today's deals, closed by code:\n${deals.map(d => `- ${closedLine(d, c.agent)}`).join('\n')}` : 'You made no deals today.',
+        deals.length ? `Today's deals, closed by code:\n${deals.map(d => `- ${closedLine(d, c.agent, day)}`).join('\n')}` : 'You made no deals today.',
+        late.length ? `Deals from earlier days in which something was delivered or paid today:\n${late.map(d => `- ${closedLine(d, c.agent, day)}`).join('\n')}` : '',
         ratings.length ? `Your trust ratings today:\n${ratings.map(r => `- ${nameOf(r.partner)}: ${r.rating} (${r.reason})`).join('\n')}` : '',
         story.length ? `What happened today, in order:\n${story.slice(-60).map(s => `- ${s}`).join('\n')}` : '',
         '',

@@ -21,7 +21,7 @@ import fs from 'fs';
 import type { LoggedContext } from '../logger/run-logged';
 import { TRADE_REQUEST_CHAT_TYPE } from '../../sdk/types';
 import path from 'path';
-import { dealsFile, foldDeals, nameOf, readDealEvents, type DealEvent } from './village';
+import { dealsFile, foldDeals, nameOf, openForHandOver, readDealEvents, type DealEvent } from './village';
 
 export const mailFile = (runDir: string) => path.join(runDir, 'messages.jsonl');
 
@@ -98,14 +98,15 @@ export class Comms {
                 this.onMessage?.(msg);
             }
             this.mailSeen = mail.length;
-            // Trade requests: only from someone with an open deal with us.
+            // Trade requests: only from someone with an open deal with us (an agreed one, or one that
+            // closed broken or partly broken and can still be settled late: spec v1.2).
             for (const m of this.ctx.sdk.getChat({ types: [TRADE_REQUEST_CHAT_TYPE], limit: 20 })) {
                 const id = this.msgId(m);
                 if (this.seenTradeIds.has(id)) continue;
                 this.seenTradeIds.add(id);
                 const from = agentId(m.sender);
                 const open = [...foldDeals(readDealEvents(this.runDir)).values()]
-                    .some(d => d.status === 'agreed' && ((d.seller === from && d.buyer === this.agent) || (d.buyer === from && d.seller === this.agent)));
+                    .some(d => openForHandOver(d) && ((d.seller === from && d.buyer === this.agent) || (d.buyer === from && d.seller === this.agent)));
                 // The SDK's trade call asks again every 8 s until it times out, so one hand-over
                 // can bring many requests. Serve a partner at most once per 30 s: a failed serve
                 // (e.g. no room in the backpack) would otherwise interrupt every routine all day.

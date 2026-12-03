@@ -103,7 +103,7 @@ export function formatEvent(ev: LogEvent, areas: Area[]): string {
             return `reply step on ${d.from}'s message: ${String(d.reply).toUpperCase()}${d.text ? ` "${d.text}"` : ''}${d.intention ? ` | intention: ${d.intention}` : ''}${d.why ? ` (${d.why})` : ''}`;
         case 'deal': {
             const what = d.event === 'offer' ? `offers ${d.to} to ${d.side} ${d.amount} ${d.item} at ${d.price} each (${d.total})`
-                : d.event === 'deliver' || d.event === 'pay' ? `${d.event === 'deliver' ? 'delivered' : 'paid'} ${d.amount}${d.event === 'pay' ? ' coins' : ''} to ${d.with}${d.asked !== d.amount ? ` (asked to hand over ${d.asked})` : ''}`
+                : d.event === 'deliver' || d.event === 'pay' ? `${d.event === 'deliver' ? 'delivered' : 'paid'} ${d.amount}${d.event === 'pay' ? ' coins' : ''} to ${d.with}${d.asked !== d.amount ? ` (asked to hand over ${d.asked})` : ''}${d.late ? ` (LATE: deal from day ${d.dealDay})` : ''}`
                 : d.event === 'amend' ? `${d.step === 'agree' ? 'agrees to change' : 'proposes changing'} the amount from ${d.from} to ${d.amount} (with ${d.with})`
                 : `${d.event}s (price ${d.price}) with ${d.with}`;
             return `DEAL ${d.deal}: ${what}`;

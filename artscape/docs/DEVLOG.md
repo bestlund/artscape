@@ -314,3 +314,20 @@ From the two step-2 runs (`2026-12-02_2042_memory-on`, `2026-12-02_2226_memory-o
 - **Old debts can't be paid.** `checkAction` refuses `pay` and `deliver` unless the deal's status is `agreed`, and `closeDay` closes every deal at the end of its day. With memory, the Smith knew it owed A2 for three days ("those deals are long closed") and never tried. Miner A remembered being owed but had no way to collect. A debt was settled across days only once, by accident: the Smith overpaid B9 by 480, and Miner B counted it against B1. Possible change: allow `pay`/`deliver` on a deal closed as broken or partly broken, log it as a late settlement, and keep the original outcome.
 - **The last-try rule.** Since v1.1, a shortfall counts against the receiver only if the giver's *last* try failed for the receiver's lack of room. In the memory-off run, S4 (6 of 28) and B11 (5 of 12) were delivered one ore at a time into the Smith's nearly full backpack. The last single-ore try succeeded, so the rest counted against the miners. `compare.ts` still classifies both as "no room" (it looks at any no-room attempt). No change proposed yet.
 - **Retries without thinking:** 26 of 526 calls (memory on) and 46 of 547 (memory off) thought until the token limit and were asked again with thinking off (`thinkingOff`). The A4 misreading came from one.
+
+## 2026-12-03: Spec v1.2: a clear paid line; old debts can be settled late
+
+Decided by Jacob at 00:36 ("yes do 1 and 2"), from the planted-cheat report.
+
+- **Paid line** (`village.ts` `paidText`, used by `dealLine`): "Paid so far: 40 of the 100 coins due for the 5 delivered; 60 coins still to pay." / "…; nothing left to pay." / "…; N coins more than due." Before any delivery: "Paid so far: 0 coins. Nothing delivered yet, so nothing is due yet." The close's `why` text is unchanged (only researchers read it).
+- **Late settlement:**
+  - `village.ts`: `Deal.late` (hand-overs after the close: `day`, `kind`, `amount`), `stillMissing`, `settleable` (closed broken or partly broken, something still missing), `openForHandOver` (agreed, or settleable), `missingText`, `lateText`.
+  - `foldDeals` already added deliver/pay lines after a close to `delivered`/`paid`; now it also records them in `late`. `closeDay` skips closed deals as before, so an old deal is never closed again.
+  - `toolkit.ts` `checkAction`: `deliver` and `pay` accept a settleable deal. A late payment is capped at what is still due for the goods delivered (open deals stay uncapped, as before). A closed deal that isn't settleable gets a clear refusal ("settled in full since it closed", or "only a deal that closed broken or partly broken can still be settled later").
+  - `runAction`: the summary, the deal notice and the `deal` log event mark a late hand-over (`late: true`, `dealDay`).
+  - `comms.ts` serves a trade request in a settleable deal; `loop.ts` matches a received trade to such a deal, and its news line says "(late: deal A2 is from day 2 and closed broken; still missing now: nothing)".
+  - `day-end.ts`: the closed-deal line shows what came late and "Still missing: …". The rating and diary steps add "Deals from earlier days in which something was delivered or paid today", and those partners are rated that day.
+  - `prompt.ts`: the rule in the deal rules, and in the `deliver` and `pay` action help.
+- **Not shown on purpose:** old deals stay out of the situation (it lists only today's deals), so an agent without memory doesn't learn about old debts from the screen.
+- **Tools:** `compare.ts` row "Settled late"; `report.ts` shows late hand-overs in the deal table and marks them in the history; `merge.ts` marks them "(LATE: deal from day N)". Old runs read unchanged.
+- **Tests:** `selftest.ts` 80 checks (21 new): the paid line, late payment and delivery, the caps, refusals for completed and expired deals and for the seller paying, the outcome staying, `late` recording, settled in full, no second close, and the rule in the prompt. Type check clean.

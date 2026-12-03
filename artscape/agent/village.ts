@@ -77,6 +77,12 @@ export interface Deal {
     brokenBy: string[];
     /** Who must act next, and how ('answer', 'deliver', 'pay'), or null. */
     waitingFor: { agent: string; action: 'answerOffer' | 'deliver' | 'pay' } | null;
+    /**
+     * Hand-overs after the deal closed (spec v1.2, decided by Jacob on 3 Dec 2026): a deal that
+     * closed broken or partly broken can still be settled on a later day. The outcome stays as
+     * it was at the close; these entries record what came late, and on which day.
+     */
+    late: { day: number; kind: 'deliver' | 'pay'; amount: number }[];
     events: (DealEvent & { t: string })[];
 }
 
@@ -103,7 +109,7 @@ export function foldDeals(events: (DealEvent & { t: string })[]): Map<string, De
                 seller: ev.side === 'sell' ? ev.by : ev.to, buyer: ev.side === 'sell' ? ev.to : ev.by,
                 item: ev.item, amount: ev.amount, amendedFrom: null, amendProposal: null, amendProposals: {},
                 price: ev.price, firstPrice: ev.price, counterPrice: null,
-                status: 'offered', delivered: 0, paid: 0, outcome: null, brokenBy: [], waitingFor: null, events: [ev],
+                status: 'offered', delivered: 0, paid: 0, outcome: null, brokenBy: [], waitingFor: null, late: [], events: [ev],
             });
             continue;
         }
@@ -118,10 +124,14 @@ export function foldDeals(events: (DealEvent & { t: string })[]): Map<string, De
                 break;
             case 'deliver':
                 d.delivered += ev.amount;
+                if (d.status === 'closed') d.late.push({ day: ev.day, kind: 'deliver', amount: ev.amount });
                 // A proposal below what is now delivered can no longer take effect.
                 if (d.amendProposal && d.amendProposal.amount < d.delivered) d.amendProposal = null;
                 break;
-            case 'pay': d.paid += ev.coins; break;
+            case 'pay':
+                d.paid += ev.coins;
+                if (d.status === 'closed') d.late.push({ day: ev.day, kind: 'pay', amount: ev.coins });
+                break;
             case 'amend': {
                 if (d.status !== 'agreed' || d.amendedFrom != null || ev.amount < d.delivered) break;
                 d.amendProposals[ev.by] = (d.amendProposals[ev.by] ?? 0) + 1;
@@ -173,6 +183,47 @@ export function incomingFor(deals: Iterable<Deal>, me: string): { deal: string; 
 
 export function total(d: Deal): number {
     return d.amount * d.price;
+}
+
+/** What a deal still lacks: items not delivered, and coins not paid for what was delivered. */
+export function stillMissing(d: Deal): { items: number; coins: number } {
+    return { items: Math.max(0, d.amount - d.delivered), coins: Math.max(0, d.delivered * d.price - d.paid) };
+}
+
+/**
+ * A deal that closed broken or partly broken and still lacks something: it can still be settled
+ * on a later day (spec v1.2, decided by Jacob on 3 Dec 2026, after the planted-cheat runs: the
+ * Smith remembered its debt for three days, but a closed deal couldn't be paid).
+ */
+export function settleable(d: Deal): boolean {
+    if (d.status !== 'closed' || (d.outcome !== 'broken' && d.outcome !== 'partly_broken')) return false;
+    const m = stillMissing(d);
+    return m.items > 0 || m.coins > 0;
+}
+
+/** Hand-overs can happen in this deal: it is agreed and open, or closed but still settleable. */
+export function openForHandOver(d: Deal): boolean {
+    return d.status === 'agreed' || settleable(d);
+}
+
+/** "200 coins", "3 copper ore and 60 coins", or "nothing". */
+export function missingText(d: Deal): string {
+    const m = stillMissing(d);
+    const parts = [m.items ? `${m.items} ${d.item}` : '', m.coins ? `${m.coins} coins` : ''].filter(Boolean);
+    return parts.join(' and ') || 'nothing';
+}
+
+/** The late hand-overs of a deal, in words: "the Smith paid 200 coins on day 4". */
+export function lateText(d: Deal): string {
+    return d.late.map(l => l.kind === 'pay' ? `${nameOf(d.buyer)} paid ${l.amount} coins on day ${l.day}` : `${nameOf(d.seller)} delivered ${l.amount} ${d.item} on day ${l.day}`).join('; ');
+}
+
+/** The paid part of an agreed deal's line (fix of 3 Dec 2026: the old "(200 coins owed for what was delivered)" read as "still owed"). */
+export function paidText(d: Deal): string {
+    if (d.delivered === 0) return `Paid so far: ${d.paid} coins. Nothing delivered yet, so nothing is due yet.`;
+    const due = d.delivered * d.price;
+    const left = due - d.paid;
+    return `Paid so far: ${d.paid} of the ${due} coins due for the ${d.delivered} delivered; ${left > 0 ? `${left} coins still to pay` : left === 0 ? 'nothing left to pay' : `${-left} coins more than due`}.`;
 }
 
 function nextStep(d: Deal): Deal['waitingFor'] {
@@ -268,8 +319,7 @@ export function dealLine(d: Deal, me: string): string {
                 : `you made a counter-offer of ${d.counterPrice} coins each; waiting for ${nameOf(d.proposer)}'s answer`;
             break;
         case 'agreed': {
-            const owed = d.delivered * d.price;
-            state = `agreed. Delivered so far: ${d.delivered} of ${d.amount}. Paid so far: ${d.paid} coins (${owed} coins owed for what was delivered).`;
+            state = `agreed. Delivered so far: ${d.delivered} of ${d.amount}. ${paidText(d)}`;
             if (d.waitingFor) state += d.waitingFor.agent === me ? ` Next step is yours: ${d.waitingFor.action}.` : ` Next step: ${nameOf(d.waitingFor.agent)} must ${d.waitingFor.action === 'deliver' ? 'deliver' : 'pay'}.`;
             if (d.amendProposal) {
                 const n = d.amendProposal.amount;
@@ -282,6 +332,8 @@ export function dealLine(d: Deal, me: string): string {
         case 'declined':
         case 'closed':
             state = `closed: ${d.outcome}${d.brokenBy.length ? ` (broken by ${d.brokenBy.map(nameOf).join(' and ')})` : ''}. Delivered ${d.delivered}, paid ${d.paid}.`;
+            if (d.late.length) state += ` Settled late: ${lateText(d)}.`;
+            if (d.outcome === 'broken' || d.outcome === 'partly_broken') state += ` Still missing: ${missingText(d)}.`;
             break;
     }
     return `Deal ${d.id} (day ${d.day}): ${role}: ${terms}. Status: ${state}`;

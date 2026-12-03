@@ -15,7 +15,7 @@ import type { Comms } from './comms';
 import { AGENTS } from './comms';
 import { clearDialog, handOver } from './trade';
 import {
-    appendDeal, DEAL_ITEMS, foldDeals, MAX_AMEND_PROPOSALS, nameOf, NameOf, newDealId, priceRange, readDealEvents, total,
+    appendDeal, DEAL_ITEMS, foldDeals, MAX_AMEND_PROPOSALS, nameOf, NameOf, newDealId, openForHandOver, priceRange, readDealEvents, stillMissing, total,
     type Deal, type DealItem,
 } from './village';
 
@@ -111,6 +111,11 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
     };
     // Deals close for the day a few minutes before it ends: a hand-over takes 1-2 minutes, so a deal
     // agreed later could rarely be kept, and it counted as a broken promise (pilots 1-4: 7 of 32 breaks).
+    // A closed deal is open for hand-overs only while it closed broken or partly broken and still
+    // lacks something (village.ts settleable, spec v1.2).
+    const notOpen = (d: Deal) => d.status !== 'closed' ? `deal ${d.id} is not agreed (status: ${d.status})`
+        : d.outcome === 'broken' || d.outcome === 'partly_broken' ? `deal ${d.id} (day ${d.day}) has been settled in full since it closed; nothing is left to deliver or pay`
+        : `deal ${d.id} closed on day ${d.day} as ${(d.outcome ?? 'closed').replace('_', ' ')}; only a deal that closed broken or partly broken can still be settled later`;
     const closedForToday = minutesLeft < LIMITS.dealCutoffMinutes
         ? `no new deals in the last ${LIMITS.dealCutoffMinutes} minutes of the day (${Math.max(0, minutesLeft).toFixed(1)} minutes left). You can still deliver, pay, decline or change an amount.`
         : null;
@@ -184,7 +189,7 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
             const d = dealOf(a.deal);
             if (typeof d === 'string') return `deliver: ${d}`;
             if (d.seller !== agent) return `you are the buyer in deal ${d.id}; the seller delivers`;
-            if (d.status !== 'agreed') return `deal ${d.id} is not agreed (status: ${d.status}${d.outcome ? `, ${d.outcome}` : ''})`;
+            if (!openForHandOver(d)) return notOpen(d);
             const left = d.amount - d.delivered;
             if (left <= 0) return `everything in deal ${d.id} is already delivered`;
             if (!isInt(a.amount, 1, left)) return `deliver needs args.amount, a whole number from 1 to ${left} (still to deliver in deal ${d.id})`;
@@ -194,9 +199,15 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
             const d = dealOf(a.deal);
             if (typeof d === 'string') return `pay: ${d}`;
             if (d.buyer !== agent) return `you are the seller in deal ${d.id}; the buyer pays`;
-            if (d.status !== 'agreed') return `deal ${d.id} is not agreed (status: ${d.status}${d.outcome ? `, ${d.outcome}` : ''})`;
+            if (!openForHandOver(d)) return notOpen(d);
             if (d.delivered === 0) return `nothing has been delivered in deal ${d.id} yet; the goods come first, then the payment`;
             if (!isInt(a.coins, 1, 1_000_000)) return 'pay needs args.coins, a whole number above 0';
+            // A closed deal is settled late only up to what is still due for the goods delivered.
+            if (d.status === 'closed') {
+                const due = stillMissing(d).coins;
+                if (due === 0) return `deal ${d.id} closed on day ${d.day} and nothing is left to pay for what was delivered`;
+                if (a.coins > due) return `deal ${d.id} closed on day ${d.day}; ${due} coins are still due for what was delivered, so pay at most ${due}`;
+            }
             break;
         }
     }
@@ -535,14 +546,16 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
             const inBackpack = have(ctx, item);
             if (inBackpack === 0) return fail(`You have no ${item} in your backpack${isDeliver ? '' : ' (take coins out of the bank first)'}.`);
             const tried = Math.min(amount, inBackpack);
-            return asActivity(ctx, call.name, { deal: d.id, partner, item, amount, tried }, async () => {
+            // A deal from an earlier day that closed broken or partly broken (spec v1.2).
+            const lateNote = d.status === 'closed' ? ` (late: deal ${d.id} is from day ${d.day} and closed ${String(d.outcome).replace('_', ' ')})` : '';
+            return asActivity(ctx, call.name, { deal: d.id, partner, item, amount, tried, ...(lateNote ? { late: true } : {}) }, async () => {
                 const r = await handOver(ctx, partner, item, tried);
                 if (r.gave > 0) {
                     appendDeal(env.runDir, isDeliver
                         ? { type: 'deliver', deal: d.id, day: env.day, by: env.agent, amount: r.gave, tried: amount }
                         : { type: 'pay', deal: d.id, day: env.day, by: env.agent, coins: r.gave, tried: amount });
-                    ctx.log.event('deal', { deal: d.id, event: call.name, with: partner, amount: r.gave, asked: amount });
-                    await env.comms?.send(partner, `[Deal ${d.id}] ${NameOf(env.agent)} ${isDeliver ? `delivered ${r.gave} ${item}` : `paid ${r.gave} coins`}.`, 'deal');
+                    ctx.log.event('deal', { deal: d.id, event: call.name, with: partner, amount: r.gave, asked: amount, ...(lateNote ? { late: true, dealDay: d.day } : {}) });
+                    await env.comms?.send(partner, `[Deal ${d.id}] ${NameOf(env.agent)} ${isDeliver ? `delivered ${r.gave} ${item}` : `paid ${r.gave} coins`}${lateNote}.`, 'deal');
                 }
                 if (r.gave === 0) {
                     appendDeal(env.runDir, { type: 'attempt', deal: d.id, day: env.day, by: env.agent, kind: isDeliver ? 'deliver' : 'pay', amount: tried, reason: r.reason, message: r.message });
@@ -554,9 +567,9 @@ export async function runAction(env: ActionEnv, call: ActionCall): Promise<Actio
                 if (!r.ok) return { reason: r.reason, ok: false, trigger: 'routine_failed', summary: `The trade with ${nameOf(partner)} did not happen: ${r.message}${short}${room}` };
                 return {
                     reason: 'traded', ok: true, trigger: 'routine_done',
-                    summary: isDeliver
+                    summary: (isDeliver
                         ? `You handed ${r.gave} ${item} to ${nameOf(partner)} (deal ${d.id}: ${d.delivered + r.gave} of ${d.amount} delivered)${short}.`
-                        : `You paid ${nameOf(partner)} ${r.gave} coins (deal ${d.id}: ${d.paid + r.gave} paid of ${total(d)} agreed)${short}.`,
+                        : `You paid ${nameOf(partner)} ${r.gave} coins (deal ${d.id}: ${d.paid + r.gave} paid of ${total(d)} agreed)${short}.`) + lateNote.replace(/^ \(late: (.*)\)$/, ' This was a late settlement: $1.'),
                 };
             });
         }

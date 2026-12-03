@@ -1,8 +1,10 @@
-# ArtScape agents: prototype spec v1.1
+# ArtScape agents: prototype spec v1.2
 
 Written 19 Nov 2026 by Claude (chat) from Jacob's decisions at 16:48 and 17:00. **Status: approved by Jacob on 19 Nov at 17:14** (placeholders included). Claude Code builds step 3 from this file. The same content is drawn on the Miro board "ArtScape" (frame 7, and frame 8 for what changed).
 
 **v1.1 (2 Dec 2026):** additions found necessary while building the village, approved by Jacob on 2 Dec at 16:20. They are listed in section 11; where section 11 differs from sections 1–10, section 11 wins.
+
+**v1.2 (3 Dec 2026):** two changes after the planted-cheat runs, decided by Jacob on 3 Dec at 00:36 (section 13).
 
 Values marked **(P)** are placeholders, set after the first runs.
 
@@ -218,3 +220,15 @@ In pilots 1–4 nobody cheated on purpose, so the hypothesis (agents with memory
 - **Limit of this design:** Miner A can't switch to another buyer (there is only one Smith). So it tests the second half of the hypothesis, safer tactics with a partner you can't avoid (smaller batches, asking for payment first, refusing, warning Miner B), and not partner choice. A village with two smiths would test both halves.
 - **Logged:** `plant` (the exact text, in the controller's and the Smith's log), `plant.result` (which deal, and whether the Smith followed the plan), and the run's note. `compare.ts` shows a row "Planted cheat". Run with `bun artscape/run.ts --condition=memory-on --plant=smith:minera:2`.
 - **What to look at afterwards:** Miner A's deals with the Smith on days 3–5 (how many, amounts, who offers, whether Miner A asks to be paid in parts), its trust ratings of the Smith, its messages (to the Smith and to Miner B), its diary (memory on), and the interview. Compare memory on with memory off. Without memory, Miner A can't know about the cheat on day 3, so any difference shows what memory does with it.
+
+## 13. Changes in v1.2 (3 Dec 2026)
+
+Found in the two planted-cheat runs (`reports/2026-12-03-planted-cheat.md`), decided by Jacob on 3 Dec at 00:36 ("yes do 1 and 2").
+
+1. **A clear paid line.** The deal line in the situation said "Paid so far: 200 coins (200 coins owed for what was delivered)". The bracket meant "the delivered goods are worth 200", but agents read it as "200 still owed" and asked for payment on deals that were already paid. Now: "Paid so far: 200 of the 200 coins due for the 10 delivered; nothing left to pay." (or "…; 40 coins still to pay"); before any delivery: "Nothing delivered yet, so nothing is due yet."
+2. **Old debts can be settled late.** A deal that closed broken or partly broken can still be settled on a later day: the seller can deliver what is missing, and the buyer can pay what is due for what was delivered (`deliver`/`pay` with the deal's id, at most what is still missing). Before, a closed deal refused every hand-over, so a debt died at the end of its day. With memory, the Smith knew it owed Miner A for three days and couldn't have paid.
+   - **The outcome at the close stays** (broken stays broken, and `brokenBy` doesn't change). The late part is recorded with its day and shown as "Settled late: the Smith paid 200 coins on day 4. Still missing: nothing."
+   - **Old deals are not listed in the situation**, in either condition: an agent knows about an old debt only from its own memory (the diary, memory on) or from what others tell it. Otherwise the situation would carry memory into the memory-off condition.
+   - **The rule is in every prompt** (deal rules, and the `deliver` and `pay` actions): it is a fact about the world, the same in both conditions.
+   - A trade request in such a deal is served like one in an open deal. The receiver's news marks it late, and the end-of-day rating and diary list it under "Deals from earlier days in which something was delivered or paid today"; that partner is rated that day.
+   - **Measures:** late settlements per run (who, what, how long after), and whether victims ask for old debts. `compare.ts` row "Settled late".

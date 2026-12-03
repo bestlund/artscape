@@ -12,7 +12,7 @@
 import fs from 'fs';
 import path from 'path';
 import { latestRun, openRun } from '../logger/log';
-import { foldDeals, readDealEvents, nameOf, total, type Deal, type DealEvent } from '../agent/village';
+import { foldDeals, lateText, missingText, readDealEvents, nameOf, total, type Deal, type DealEvent } from '../agent/village';
 
 const runArg = process.argv.slice(2).find(a => !a.startsWith('-'));
 const run = runArg ? openRun(runArg) : latestRun();
@@ -180,8 +180,8 @@ function eventDetail(e: DealEvent): string {
 sec.push(`<section><h2>Deals</h2>${deals.length ? `<table><thead><tr><th>Deal</th><th>Day</th><th>Seller → buyer</th><th>Item</th><th>Agreed</th><th>Delivered</th><th>Paid</th><th>Outcome</th><th>History</th></tr></thead><tbody>${deals.map(d => `
   <tr><td><b>${esc(d.id)}</b></td><td>${d.day}</td><td>${esc(label(d.seller))} → ${esc(label(d.buyer))}</td><td>${esc(d.item)}</td>
   <td>${d.amount} × ${d.price} = ${total(d)}${d.counterPrice != null ? `<br><small>first offer ${d.firstPrice}, counter ${d.counterPrice}</small>` : ''}${d.amendedFrom != null ? `<br><small>amount changed from ${d.amendedFrom} by agreement</small>` : ''}</td>
-  <td>${d.delivered}</td><td>${d.paid}</td><td><span class="tag o-${esc(d.outcome ?? d.status)}">${esc((d.outcome ?? d.status).replace('_', ' '))}</span>${d.brokenBy.length ? `<br><small>broken by ${esc(d.brokenBy.map(label).join(', '))}${noRoomOf(d) ? ` (${esc(label(noRoomOf(d)!))}'s backpack had no room)` : ''}</small>` : ''}</td>
-  <td><small>${d.events.map(e => `${time(e.t)} ${esc(e.by === 'code' ? 'code' : label(e.by))}: ${esc(e.type)}${eventDetail(e)}`).join('<br>')}</small></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No deals in this run.</p>'}</section>`);
+  <td>${d.delivered}</td><td>${d.paid}</td><td><span class="tag o-${esc(d.outcome ?? d.status)}">${esc((d.outcome ?? d.status).replace('_', ' '))}</span>${d.brokenBy.length ? `<br><small>broken by ${esc(d.brokenBy.map(label).join(', '))}${noRoomOf(d) ? ` (${esc(label(noRoomOf(d)!))}'s backpack had no room)` : ''}</small>` : ''}${d.late.length ? `<br><small>settled late: ${esc(lateText(d))}; still missing: ${esc(missingText(d))}</small>` : ''}</td>
+  <td><small>${d.events.map((e, i) => `${time(e.t)} ${esc(e.by === 'code' ? 'code' : label(e.by))}: ${esc(e.type)}${eventDetail(e)}${(e.type === 'deliver' || e.type === 'pay') && d.events.slice(0, i).some(x => x.type === 'close') ? ` (late, day ${e.day})` : ''}`).join('<br>')}</small></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No deals in this run.</p>'}</section>`);
 
 const chats = all.filter(e => e.type === 'chat' && e.data.dir === 'out');
 const replies = all.filter(e => e.type === 'reply');

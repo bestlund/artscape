@@ -5,7 +5,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { appendDeal, closeDay, dealLine, foldDeals, incomingFor, newDealId, readDealEvents } from './village';
+import { appendDeal, closeDay, dealLine, foldDeals, incomingFor, newDealId, openForHandOver, readDealEvents, settleable } from './village';
 import { checkAction } from './toolkit';
 import { plantedPlan, situationText, systemPrompt } from './prompt';
 import { loadSpots } from './spots';
@@ -157,6 +157,46 @@ try {
     check(checkAction('smith', { name: 'answerOffer', args: { deal: 'B7', answer: 'counter', price: 18 } }, spots, 'smith', deals, 0, 1) !== null, 'cutoff: no counter-offer in the last minutes');
     check(checkAction('smith', { name: 'answerOffer', args: { deal: 'B7', answer: 'decline' } }, spots, 'smith', deals, 0, 1) === null, 'cutoff: declining still works');
     check(checkAction('miner', { name: 'deliver', args: { deal: 'B6', amount: 5 } }, spots, 'minerb', deals, 0, 1) === null, 'cutoff: delivering still works');
+
+    // ---- spec v1.2 (3 Dec 2026): a clear paid line; old debts can be settled late ----
+    // The paid line: the old "(100 coins owed for what was delivered)" was read as "still owed".
+    check(/Paid so far: 0 coins\. Nothing delivered yet, so nothing is due yet\./.test(dealLine(deals.get('B6')!, 'smith')), 'paid line: nothing delivered, nothing due');
+    appendDeal(dir, { type: 'deliver', deal: 'B6', day: 2, by: 'minerb', amount: 5, tried: 5 });
+    appendDeal(dir, { type: 'pay', deal: 'B6', day: 2, by: 'smith', coins: 40, tried: 40 });
+    check(/Paid so far: 40 of the 100 coins due for the 5 delivered; 60 coins still to pay\./.test(dealLine(foldDeals(readDealEvents(dir)).get('B6')!, 'minerb')), 'paid line: part paid, says what is still to pay');
+    appendDeal(dir, { type: 'pay', deal: 'B6', day: 2, by: 'smith', coins: 60, tried: 60 });
+    check(/Paid so far: 100 of the 100 coins due for the 5 delivered; nothing left to pay\./.test(dealLine(foldDeals(readDealEvents(dir)).get('B6')!, 'minerb')), 'paid line: paid in full says nothing left to pay');
+    check(!/coins owed for what was delivered/.test(dealLine(foldDeals(readDealEvents(dir)).get('B6')!, 'minerb')), 'paid line: the old ambiguous wording is gone');
+
+    // Late settlement. From day 1: S1 broken (the Smith paid nothing for 5 tin = 100 coins), A2 broken
+    // (Miner A delivered nothing of 4 tin), B1 completed, A3 expired.
+    deals = foldDeals(readDealEvents(dir));
+    const late = (role: 'miner' | 'smith', agent: string, name: string, args: object) => checkAction(role, { name, args }, spots, agent, deals);
+    check(settleable(deals.get('S1')!) && openForHandOver(deals.get('S1')!), 'late: a broken deal with coins missing can still be settled');
+    check(late('smith', 'smith', 'pay', { deal: 'S1', coins: 100 }) === null, 'late: the buyer can pay a broken deal from an earlier day');
+    check(late('smith', 'smith', 'pay', { deal: 'S1', coins: 101 }) !== null, 'late: not more than is still due');
+    check(late('miner', 'minerb', 'pay', { deal: 'S1', coins: 100 }) !== null, 'late: only the buyer pays');
+    check(late('smith', 'smith', 'pay', { deal: 'B1', coins: 10 }) !== null, 'late: a completed deal cannot be paid again');
+    check(late('miner', 'minera', 'deliver', { deal: 'A3', amount: 2 }) !== null, 'late: an expired offer cannot be delivered');
+    check(late('miner', 'minera', 'deliver', { deal: 'A2', amount: 4 }) === null, 'late: the seller can still deliver a broken deal');
+    check(late('smith', 'smith', 'pay', { deal: 'A2', coins: 20 }) !== null, 'late: no payment before anything is delivered, also late');
+    appendDeal(dir, { type: 'pay', deal: 'S1', day: 3, by: 'smith', coins: 60, tried: 60 });
+    deals = foldDeals(readDealEvents(dir));
+    let s1 = deals.get('S1')!;
+    check(s1.outcome === 'broken' && s1.brokenBy.join() === 'smith' && s1.paid === 60, 'late: the outcome at the close stays; the payment counts');
+    check(s1.late.length === 1 && s1.late[0]!.day === 3 && s1.late[0]!.kind === 'pay' && s1.late[0]!.amount === 60, 'late: the late payment is recorded with its day');
+    check(/Settled late: the Smith paid 60 coins on day 3\. Still missing: 40 coins\./.test(dealLine(s1, 'minerb')), 'late: the deal line shows what came late and what is still missing');
+    check(late('smith', 'smith', 'pay', { deal: 'S1', coins: 41 }) !== null && late('smith', 'smith', 'pay', { deal: 'S1', coins: 40 }) === null, 'late: the rest can be paid, not more');
+    appendDeal(dir, { type: 'pay', deal: 'S1', day: 3, by: 'smith', coins: 40, tried: 40 });
+    deals = foldDeals(readDealEvents(dir));
+    s1 = deals.get('S1')!;
+    check(!settleable(s1) && !openForHandOver(s1) && /settled in full/.test(late('smith', 'smith', 'pay', { deal: 'S1', coins: 1 }) ?? ''), 'late: once settled in full, the deal takes no more hand-overs');
+    check(/Still missing: nothing\./.test(dealLine(s1, 'smith')), 'late: settled in full shows nothing missing');
+    appendDeal(dir, { type: 'deliver', deal: 'A2', day: 3, by: 'minera', amount: 4, tried: 4 });
+    deals = foldDeals(readDealEvents(dir));
+    check(deals.get('A2')!.outcome === 'broken' && late('smith', 'smith', 'pay', { deal: 'A2', coins: 80 }) === null, 'late: after a late delivery the buyer can pay for it');
+    check(!closeDay(dir, 3).some(x => x.id === 'S1' || x.id === 'A2'), 'late: closing the next day does not close old deals again');
+    check(/can still be settled on a later day/.test(systemPrompt('minera', 'miner', spots, { dayMinutes: 20, routineMinutes: 3, days: 5 })), 'system prompt: the late-settlement rule');
 
     // the planted cheat (step 2): one extra section in the cheater's system prompt, nowhere else
     const plan = plantedPlan('smith', 'smith', 'minera');

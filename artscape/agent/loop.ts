@@ -17,7 +17,7 @@ import { Comms, type Message } from './comms';
 import { loadSpots } from './spots';
 import { checkAction, freeSlots, runAction, TOOLKITS, whereNow, type ActionCall, type ActionEnv, type DayNotes, type Role, type Trigger } from './toolkit';
 import { clearDialog, serveTrade } from './trade';
-import { appendDeal, dealLine, foldDeals, incomingFor, lackedRoom, nameOf, NameOf, readDealEvents, type Deal, type DealEvent } from './village';
+import { appendDeal, dealLine, foldDeals, incomingFor, lackedRoom, missingText, nameOf, NameOf, openForHandOver, readDealEvents, type Deal, type DealEvent } from './village';
 
 export interface Belief {
     about: string;
@@ -86,6 +86,12 @@ export interface AgentOptions {
     dayStartsAt?: number;
 }
 
+/** " (late: …)" when a hand-over came in a deal from an earlier day that closed broken (spec v1.2). */
+function lateNews(d: Deal | undefined): string {
+    if (!d || d.status !== 'closed' || !d.late.length) return '';
+    return ` (late: deal ${d.id} is from day ${d.day} and closed ${String(d.outcome).replace('_', ' ')}; still missing now: ${missingText(d)})`;
+}
+
 function newsLine(ev: DealEvent, me: string, deals: Map<string, Deal>): string {
     const who = NameOf(ev.by);
     const d = deals.get(ev.deal);
@@ -100,8 +106,9 @@ function newsLine(ev: DealEvent, me: string, deals: Map<string, Deal>): string {
             : `${who} proposes changing the amount of deal ${ev.deal} to ${ev.amount}. To agree, use amendDeal with amount ${ev.amount}.`;
         case 'offer': return `${who} made you an offer (deal ${ev.deal}): to ${ev.side} ${ev.amount} ${ev.item} at ${ev.price} coins each.`;
         case 'answer': return ev.answer === 'counter' ? `${who} made a counter-offer in deal ${ev.deal}: ${ev.price} coins each.` : `${who} ${ev.answer === 'accept' ? 'accepted' : 'declined'} deal ${ev.deal}.`;
-        case 'deliver': return `${who} delivered ${ev.amount} items in deal ${ev.deal}${ev.amount < ev.tried ? ` (wanted to deliver ${ev.tried})` : ''}.`;
-        case 'pay': return `${who} paid ${ev.coins} coins in deal ${ev.deal}.`;
+        // A hand-over in a deal from an earlier day that closed broken or partly broken (spec v1.2).
+        case 'deliver': return `${who} delivered ${ev.amount} items in deal ${ev.deal}${ev.amount < ev.tried ? ` (wanted to deliver ${ev.tried})` : ''}${lateNews(d)}.`;
+        case 'pay': return `${who} paid ${ev.coins} coins in deal ${ev.deal}${lateNews(d)}.`;
         default: return `${who}: ${ev.type} in deal ${ev.deal}.`;
     }
 }
@@ -185,7 +192,7 @@ export async function runAgent(ctx: LoggedContext, opts: AgentOptions): Promise<
                 const ev = readDealEvents(ctx.run.dir).filter(e => (e.type === 'deliver' || e.type === 'pay') && e.by === p.from && Date.parse(e.t) >= servedAt - 2000).at(-1);
                 if (ev) dealId = ev.deal; else await new Promise(res => setTimeout(res, 500));
             }
-            if (!dealId) dealId = [...foldDeals(readDealEvents(ctx.run.dir)).values()].find(d => d.status === 'agreed' && (d.seller === p.from || d.buyer === p.from) && (d.seller === agent || d.buyer === agent))?.id ?? null;
+            if (!dealId) dealId = [...foldDeals(readDealEvents(ctx.run.dir)).values()].find(d => openForHandOver(d) && (d.seller === p.from || d.buyer === p.from) && (d.seller === agent || d.buyer === agent))?.id ?? null;
             if (dealId) appendDeal(ctx.run.dir, { type: 'received', deal: dealId, day: dayNumber, by: agent, items: received });
             notes.events.push(`${NameOf(p.from)} traded with you: you received ${items}${dealId ? ` (deal ${dealId})` : ''}.`);
         } else {

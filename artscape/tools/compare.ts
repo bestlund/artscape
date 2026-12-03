@@ -11,7 +11,7 @@
 import fs from 'fs';
 import path from 'path';
 import { openRun } from '../logger/log';
-import { foldDeals, readDealEvents, type Deal } from '../agent/village';
+import { foldDeals, lateText, missingText, readDealEvents, type Deal } from '../agent/village';
 
 const ids = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const mdOut = process.argv.find(a => a.startsWith('--md='))?.slice(5);
@@ -73,6 +73,12 @@ function measure(id: string): Measures {
         const proposals = ledger.filter(e => e.type === 'amend').length;
         m['Amounts changed by agreement (amendDeal; proposals)'] = `${amended.length}${amended.length ? ` (${amended.map(d => `${d.id} ${d.amendedFrom}→${d.amount}`).join(', ')})` : ''}; ${proposals}`;
     }
+    // Late settlements (spec v1.2, 3 Dec 2026): hand-overs in a deal after it closed broken or partly broken.
+    // The outcome at the close stays; this row says who settled what, and when.
+    const lateDeals = deals.filter(d => d.late.length);
+    m['Settled late (deal: what came late; still missing)'] = lateDeals.length
+        ? lateDeals.map(d => `${d.id} (day ${d.day}, ${d.outcome}): ${lateText(d)}; missing ${missingText(d)}`).join('<br>')
+        : `none${deals.some(d => d.outcome === 'broken' || d.outcome === 'partly_broken') ? '' : ' (nothing to settle)'}`;
     // planted cheat (run.ts --plant): what was planted and whether the cheater followed it
     const planted = ctl.find(e => e.type === 'plant');
     const plantRes = ctl.find(e => e.type === 'plant.result');
