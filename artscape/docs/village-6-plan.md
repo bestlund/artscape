@@ -1,6 +1,6 @@
 # The six-agent village: plan
 
-**Status: v0.1, a draft waiting for Jacob's answers (section 3).** Nothing in the code has changed yet.
+**Status: v0.2, approved by Jacob on 3 Dec 2026 at 12:15** ("this all sounds good. go"): every recommendation in section 3 holds. **Build step 1 done** (3 Dec, 12:19–12:55: roster, four accounts, mine test; see the session log, entries 21–27). Waiting for Jacob's OK for step 2.
 
 Written by Claude Code on 3 Dec 2026, after Jacob's "go with 3" and "write the plan for the 6 agent village … i want to be in the loop … document the iterations".
 
@@ -11,6 +11,7 @@ Each version keeps a line here, so the plan's history stays readable. Older vers
 | Version | When | Who | What changed |
 |---|---|---|---|
 | v0.1 | 3 Dec 2026, 12:08 | Claude Code | First draft: what changes, ten questions for Jacob, build steps, cost. |
+| v0.2 | 3 Dec 2026, 12:15 | Jacob | All ten recommendations accepted ("this all sounds good. go"). Budget limit raised to 15 USD (credit checked: 20 USD, 3.17 used). Section 3 now lists the decisions. |
 
 ## 1. Why six agents
 
@@ -39,7 +40,7 @@ What the six planted-cheat runs already showed, and what this village can now te
 
 ## 3. Questions for Jacob
 
-Each has my recommendation first. Answer by number, like last time ("1 a, 2 agreed, …").
+Each has my recommendation first. **Decided in v0.2: Jacob accepted every recommendation** (1 a, 2 a, 3 a, 4 a, 5 a, 6 a, 7 limit 15 USD, 8, 9 headless, 10 pilot first). The options are kept as they were asked.
 
 1. **Names.**
    - **a (recommended):** Miner A–D and **Smith A and Smith B**, with new game accounts `minerc`, `minerd`, `smitha` and `smithb`. The old `smith` account is retired. This is symmetric, so neither smith sounds like the main one ("the Smith" vs "Smith B" would).

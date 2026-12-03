@@ -20,18 +20,26 @@ import { createModelBrain, createReplyBrain } from './agent/model-brain';
 import { loadModelConfig } from './agent/openrouter';
 import { loadSpots } from './agent/spots';
 import type { Role } from './agent/toolkit';
+import { ROSTER, setVillage, SIX_AGENT_VILLAGE } from './agent/roster';
 import { readMemory } from './agent/day-end';
 import { plantedPlan } from './agent/prompt';
 
 const arg = (name: string, fallback: string) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const agentName = process.argv.slice(2).find(a => !a.startsWith('-'))?.toLowerCase();
 function roleOf(name: string | undefined): Role {
-    if (name?.startsWith('miner')) return 'miner';
-    if (name === 'smith') return 'smith';
-    console.error('Usage: bun artscape/agent.ts <minera|minerb|smith> [--brain=scripted|model] [--model=<id>] [--checkpoints=200] [--day-minutes=20] [--routine-minutes=5] [--day=1] [--days=1] [--memory=off|on]');
+    const known = name ? ROSTER[name] : undefined;
+    if (known) return known.role;
+    console.error(`Usage: bun artscape/agent.ts <${Object.keys(ROSTER).join('|')}> [--brain=scripted|model] [--model=<id>] [--checkpoints=200] [--day-minutes=20] [--routine-minutes=5] [--day=1] [--days=1] [--memory=off|on] [--village=<agent,agent,...>]`);
     process.exit(1);
 }
 const role = roleOf(agentName);
+/** Who lives in the world in this run (run.ts passes its --agents); the default is the six-agent village. */
+const villageArg = arg('village', SIX_AGENT_VILLAGE.join(',')).split(',').map(s => s.trim()).filter(Boolean);
+setVillage(villageArg);
+if (!villageArg.includes(agentName!)) {
+    console.error(`${agentName} is not in the village (${villageArg.join(', ')})`);
+    process.exit(1);
+}
 
 const brainName = arg('brain', 'scripted');
 if (brainName !== 'scripted' && brainName !== 'model') {

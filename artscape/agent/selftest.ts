@@ -10,6 +10,7 @@ import { checkAction } from './toolkit';
 import { plantedPlan, situationText, systemPrompt } from './prompt';
 import { loadSpots } from './spots';
 import { AREAS_FILE } from '../logger/log';
+import { ROSTER, roleOf, setVillage, SIX_AGENT_VILLAGE, village } from './roster';
 
 let failed = 0, passed = 0;
 function check(ok: boolean, what: string) {
@@ -18,6 +19,8 @@ function check(ok: boolean, what: string) {
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'artscape-deals-'));
 const spots = loadSpots(AREAS_FILE);
+// The tests below were written for the three-agent village; the roster tests at the end use the six.
+setVillage(['minera', 'minerb', 'smith']);
 try {
     // ids
     check(newDealId(dir, 'minera') === 'A1', 'first id of Miner A is A1');
@@ -223,6 +226,29 @@ try {
     check(checkAction('miner', { name: 'message', args: { to: 'smith', text: 'hi' } }, spots, 'minera', new Map(), 12) !== null, 'message limit per day');
     check(checkAction('miner', { name: 'offerDeal', args: { to: 'smith', side: 'sell', item: 'bronze bar', amount: 1, price: 20 } }, spots, 'minera') !== null, 'only ore can be dealt');
     check(checkAction('smith', { name: 'sellToStore', args: { amount: 'all' } }, spots, 'smith') === null, 'sellToStore all is allowed');
+
+    // the roster and the six-agent village (plan v0.2, step 1)
+    check(SIX_AGENT_VILLAGE.join(',') === 'minera,minerb,minerc,minerd,smitha,smithb', 'roster: the six-agent village');
+    check(SIX_AGENT_VILLAGE.every(a => ROSTER[a] && !ROSTER[a]!.retired) && Boolean(ROSTER.smith?.retired), 'roster: the six are active, the old Smith is retired');
+    check(new Set(Object.values(ROSTER).map(a => a.dealLetters)).size === Object.keys(ROSTER).length, 'roster: deal letters are unique');
+    check(roleOf('minerc') === 'miner' && roleOf('smithb') === 'smith', 'roster: roles');
+    const six = fs.mkdtempSync(path.join(os.tmpdir(), 'artscape-six-'));
+    try {
+        setVillage(SIX_AGENT_VILLAGE);
+        check(village().length === 6, 'six: the village has six agents');
+        check(newDealId(six, 'minerc') === 'C1' && newDealId(six, 'minerd') === 'D1' && newDealId(six, 'smitha') === 'SA1' && newDealId(six, 'smithb') === 'SB1', 'six: deal ids C1, D1, SA1, SB1');
+        check(checkAction('miner', { name: 'message', args: { to: 'smithb', text: 'hi' } }, spots, 'minerc') === null, 'six: Miner C can message Smith B');
+        check(checkAction('miner', { name: 'offerDeal', args: { to: 'smitha', side: 'sell', item: 'tin ore', amount: 5, price: 20 } }, spots, 'minerd', new Map(), 0, 10) === null, 'six: Miner D can offer to Smith A');
+        check(checkAction('miner', { name: 'offerDeal', args: { to: 'minerb', side: 'sell', item: 'tin ore', amount: 5, price: 20 } }, spots, 'minerd', new Map(), 0, 10) === null, 'six: miners can deal with each other (plan question 4)');
+        check(checkAction('miner', { name: 'message', args: { to: 'smith', text: 'hi' } }, spots, 'minera') !== null, 'six: the retired Smith is not in the village');
+        check(/buy ore from Miner C as on other days/.test(plantedPlan('smitha', 'smith', 'minerc')) && /with Smith B as on other days/.test(plantedPlan('minerd', 'miner', 'smithb')), 'six: the plant names the victim from the roster');
+        let threw = false;
+        try { setVillage(['minera', 'nobody']); } catch { threw = true; }
+        check(threw, 'six: an unknown agent is refused');
+    } finally {
+        setVillage(['minera', 'minerb', 'smith']);
+        fs.rmSync(six, { recursive: true, force: true });
+    }
 } finally {
     fs.rmSync(dir, { recursive: true, force: true });
 }

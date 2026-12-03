@@ -351,3 +351,28 @@ Decided by Claude Code at 11:38 under Jacob's "go with 3". The numbers are in `r
 - **Second change, caused by the first:** a decision can now take longer than a partner's trade request waits (60 s, `trade.ts`). `loop.ts` `decideWhileServing` serves trade requests every second while the brain decides (deciding is only an HTTP call, no game action). `receiveTrade` activities started this way carry `duringDecision: true`. The decision still uses the situation from before the trade.
 - **Seen, not changed:** the backpack line leaves out coins, but coins take a slot, so "Free slots" looks one too low to the agents (a cut thinking text: "1+5+3=9 … free 18 … Discrepancy").
 - **Live test** (`2026-12-03_1138_memory-off`, one 10-minute day): every call at 12,000, none cut, longest decision 59 s. Two trades were served during a decision. One of them was an empty trade ("gave nothing, received nothing"): the partner was answering this agent's own failed delivery. Empty trades already happened 2–8 times per run before the change; not fixed, because a filter for them could also turn away a real payment right after a delivery.
+
+## 2026-12-03: Six-agent village, step 1: one agent list, four new accounts, mine test
+
+Plan v0.2 (`village-6-plan.md`), decided by Jacob at 12:15.
+
+- **Accounts:** `minerc`, `minerd`, `smitha` and `smithb`, made with `create-bot.ts --local --no-chat`. The CRLF bug is still there, so each `bot.env` was fixed by hand (`SERVER=localhost:8888`, `GATEWAY_URL`, `TELEMETRY=false`). Tutorial skipped with `artscape/skip-tutorial.ts`. Headless clients run in retry loops.
+- **`artscape/agent/roster.ts`:** `ROSTER` holds every agent's name, role and deal-id letters (A, B, C, D, SA, SB; the retired `smith` keeps S, so old runs read the same).
+  - `village()` is the set of agents in this run, set by `agent.ts` from `--village`; `run.ts` passes its `--agents`. The default is `SIX_AGENT_VILLAGE`.
+  - Replaces the lists in `comms.ts` (`AGENTS`, removed), `toolkit.ts` (who you can message or offer to), `village.ts` (`newDealId`, `NAMES` removed, `nameOf` reads the roster), `prompt.ts` (the `to` lists, the plant's victim name), `run.ts` (roles, default agents, a check for unknown names) and `agent.ts` (role, usage line).
+  - Still to do: the identity texts, the "People" list and the beliefs' `about` list (step 2); `dashboard/config.json` and `start.ts` (step 3); `compare.ts`, `report.ts` and the interview (step 4).
+- **Tests:** the old checks run in the three-agent village (`setVillage` at the top). 12 new roster checks: ids C1, D1, SA1, SB1, partners in the six-agent village, the retired Smith not reachable, unknown names refused, the plant text from the roster. 92 of 92.
+- **Mine test** (`run.ts --brain=scripted`, no model): one miner alone, then four at once, 10 minutes each. Per-miner ore per minute of mining fell by about a third (copper 7.3 → 4.9, tin 12.2 → 8.1); the four together mined 2.7 times one miner's ore. One routine failed at the start with 5 "rejected" mining ops while all four began on the copper rocks. The mine stays (plan question 2a).
+- **Seen:** the reset takes about 30 s per agent (four miners: 2 minutes), so six agents need about 3 minutes before day 1.
+- **Seen:** free memory fell to 0.4 GB during the test, with four scripted agents, seven clients, the engine and a type check (which took 3 minutes instead of seconds). Step 3 measures it with all six.
+
+## 2026-12-03: Engine: `::teleto`, `::home` and the spawn in Yanille, `::mine`, `::furnace`, `::lumbridge`
+
+Asked for by Jacob at about 12:37. These are small changes outside `artscape/`:
+
+- **`::teleto <player>`** (`ClientCheatHandler.ts`): the engine had it, but only on production worlds; the gate was removed, as for `::giveother` and `::teleother`. Staff level 2 or higher, so `LOCAL_STAFF_USERS` only.
+- **`::home`** (`content/scripts/_test/scripts/cheats/cheat_teles.rs2`): now the Yanille village square, the agents' `market` spot (2601, 3089), was Lumbridge.
+- **Spawn:** the end of the tutorial (`tutorial/scripts/tutorial.rs2`, `p_telejump`) and the respawn after death (`player/scripts/death.rs2`, `map_findsquare` within 2 tiles) both point to the same square, were Lumbridge.
+- **`::mine`** (2632, 3144), **`::furnace`** (2615, 3080, the east side) and **`::lumbridge`** (the old home): new debugprocs in `content/scripts/artscape/scripts/artscape_commands.rs2`. The `::commands` travel page lists them.
+- `artscape/skip-tutorial.ts` now reports arrival in Yanille.
+- **Applied:** `::rebuild` (18 s), then `::reboot` (restart loop, back in 30 s). All five commands tested with the overseer. The new spawn isn't tested live yet (it needs a new character or a death).

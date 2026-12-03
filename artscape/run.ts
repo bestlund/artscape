@@ -2,7 +2,7 @@
 //
 //   bun artscape/run.ts --condition=memory-on|memory-off|dev [--days=5] [--day-minutes=20]
 //       [--routine-minutes=5] [--brain=model|scripted] [--model=<id>] [--note="..."]
-//       [--no-reset] [--no-questionnaire] [--agents=minera,minerb,smith]
+//       [--no-reset] [--no-questionnaire] [--agents=minera,minerb,minerc,minerd,smitha,smithb] (the default: the six-agent village)
 //       [--plant=<cheater>:<victim>:<day>]   e.g. --plant=smith:minera:2 (a planted cheat, see below)
 //
 // 1. Creates the run folder (runs/<run-id>/), with the condition and model in run.json.
@@ -11,7 +11,8 @@
 //    and the start spot (miners at the mine, the Smith at the anvil). Every command is an
 //    intervention and is logged as a note.
 // 3. Mini-IPIP for every agent (start of the run).
-// 4. Each day: starts one process per agent (artscape/agent.ts) with the same start time,
+// 4. Each day: starts one process per agent (artscape/agent.ts) with the same start time and the
+//    village (--village, the run's agents: roster.ts),
 //    waits for all of them, then closes the day's deals, runs the rating step (both
 //    conditions) and the reflection (memory on only).
 // 5. Stops after the last day or when an agent reaches the target, then the Mini-IPIP again,
@@ -38,6 +39,7 @@ import { plantedPlan, WORLD } from './agent/prompt';
 import { BudgetError, spent } from './agent/budget';
 import { readKey } from './agent/openrouter';
 import type { Role } from './agent/toolkit';
+import { ROSTER, roleOf, SIX_AGENT_VILLAGE } from './agent/roster';
 
 const arg = (name: string, fallback: string) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const flag = (name: string) => process.argv.includes(`--${name}`);
@@ -48,7 +50,12 @@ const dayMinutes = Number(arg('day-minutes', '20'));
 const routineMinutes = Number(arg('routine-minutes', '5'));
 const brainName = arg('brain', 'model');
 const modelArg = arg('model', '');
-const agents = arg('agents', 'minera,minerb,smith').split(',').map(s => s.trim()).filter(Boolean);
+const agents = arg('agents', SIX_AGENT_VILLAGE.join(',')).split(',').map(s => s.trim()).filter(Boolean);
+const unknownAgents = agents.filter(a => !ROSTER[a]);
+if (unknownAgents.length) {
+    console.error(`Unknown agent(s): ${unknownAgents.join(', ')}. Known: ${Object.keys(ROSTER).join(', ')} (artscape/agent/roster.ts)`);
+    process.exit(1);
+}
 const memoryOn = condition === 'memory-on' || arg('memory', '') === 'on';
 const note = arg('note', '');
 const plantArg = arg('plant', '');
@@ -64,7 +71,6 @@ const plant = plantArg ? (() => {
 const CONTROL = 'http://127.0.0.1:8899';
 const ENGINE = 'http://localhost:8888';
 
-const roleOf = (a: string): Role => (a.startsWith('miner') ? 'miner' : 'smith');
 const START: Record<Role, { spot: string; items: [string, number][] }> = {
     miner: { spot: 'mine', items: [['bronze_pickaxe', 1], ['coins', 300]] },
     smith: { spot: 'anvil', items: [['hammer', 1], ['coins', 300]] },
@@ -213,7 +219,7 @@ try {
             const out = fs.openSync(path.join(run.dir, 'console', `${a}-day${day}.txt`), 'a');
             return Bun.spawn(['bun', 'artscape/agent.ts', a, `--brain=${brainName}`, ...(modelArg ? [`--model=${modelArg}`] : []),
                 `--run=${run.id}`, `--day=${day}`, `--days=${days}`, `--day-minutes=${dayMinutes}`, `--routine-minutes=${routineMinutes}`,
-                `--day-starts-at=${startsAt}`, `--memory=${memoryOn ? 'on' : 'off'}`,
+                `--day-starts-at=${startsAt}`, `--memory=${memoryOn ? 'on' : 'off'}`, `--village=${agents.join(',')}`,
                 ...(plant && plant.day === day && plant.cheater === a ? [`--plant=${plant.victim}`] : [])], { cwd: REPO_ROOT, stdout: out, stderr: out, stdin: 'ignore' });
         });
         const codes = await Promise.all(procs.map(p => p.exited));

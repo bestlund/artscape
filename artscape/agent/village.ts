@@ -14,6 +14,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { ROSTER } from './roster';
 
 export const DEAL_ITEMS = ['copper ore', 'tin ore'] as const;
 export type DealItem = typeof DEAL_ITEMS[number];
@@ -236,9 +237,9 @@ function nextStep(d: Deal): Deal['waitingFor'] {
     return null;
 }
 
-/** A unique deal id per agent: A1, A2 (Miner A), B1 (Miner B), S1 (the Smith). */
+/** A unique deal id per agent: A1, A2 (Miner A), C1 (Miner C), SB1 (Smith B); the letters are in roster.ts. */
 export function newDealId(runDir: string, agent: string): string {
-    const prefix = agent === 'minera' ? 'A' : agent === 'minerb' ? 'B' : agent === 'smith' ? 'S' : agent.slice(0, 2).toUpperCase();
+    const prefix = ROSTER[agent]?.dealLetters ?? agent.slice(0, 2).toUpperCase();
     const mine = readDealEvents(runDir).filter(e => e.type === 'offer' && e.by === agent).length;
     return `${prefix}${mine + 1}`;
 }
@@ -297,9 +298,8 @@ export function closeDay(runDir: string, day: number): Deal[] {
     return closed;
 }
 
-/** Who is who, for prompts and messages. */
-export const NAMES: Record<string, string> = { minera: 'Miner A', minerb: 'Miner B', smith: 'the Smith' };
-export const nameOf = (agent: string) => NAMES[agent] ?? agent;
+/** Who is who, for prompts and messages (roster.ts). */
+export const nameOf = (agent: string) => ROSTER[agent]?.name ?? agent;
 /** For the start of a sentence: "The Smith". */
 export const NameOf = (agent: string) => { const n = nameOf(agent); return n.charAt(0).toUpperCase() + n.slice(1); };
 

@@ -12,7 +12,7 @@ import { areaAt } from '../logger/areas';
 import { inventoryCounts } from '../logger/instrument';
 import type { Spot } from './spots';
 import type { Comms } from './comms';
-import { AGENTS } from './comms';
+import { village } from './roster';
 import { clearDialog, handOver } from './trade';
 import {
     appendDeal, DEAL_ITEMS, foldDeals, MAX_AMEND_PROPOSALS, nameOf, NameOf, newDealId, openForHandOver, priceRange, readDealEvents, stillMissing, total,
@@ -102,7 +102,7 @@ export function checkAction(role: Role, call: unknown, spots: Record<string, Spo
         if (ALL_ACTIONS.has(name)) return `${name} is not in your toolkit (it belongs to another role). You can use: ${TOOLKITS[role].join(', ')}`;
         return `${name} is not an action. You can use: ${TOOLKITS[role].join(', ')}`;
     }
-    const others = AGENTS.filter(x => x !== agent);
+    const others = village().filter(x => x !== agent);
     const dealOf = (id: unknown): Deal | string => {
         if (typeof id !== 'string' || !deals.has(id.trim().toUpperCase())) return `there is no deal "${id}". Your deals: ${[...deals.values()].filter(d => d.seller === agent || d.buyer === agent).map(d => d.id).join(', ') || 'none'}`;
         const d = deals.get(id.trim().toUpperCase())!;

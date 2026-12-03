@@ -39,8 +39,6 @@ export interface Message {
     kind?: string;
 }
 
-export const AGENTS = ['minera', 'minerb', 'smith'];
-
 /** In-game display names ("Minera") back to agent ids ("minera"). */
 export function agentId(displayName: string): string {
     return displayName.trim().toLowerCase().replace(/\s+/g, '');
