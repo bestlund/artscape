@@ -16,7 +16,7 @@ Setup:
 
 **Three runs per condition is still a pilot, not a result.** The first pair ran under v1.1, so it is pooled only on measures v1.2 doesn't touch (see `report-notes.md`).
 
-Written by Claude Code on 3 Dec 2026, 08:00–08:30, from the run logs. The visual version is the artifact "Six Planted Cheats". The first pair's report is `2026-12-03-planted-cheat.md`.
+Written by Claude Code on 3 Dec 2026, 08:00–08:15, from the run logs. The visual version is the artifact "Six Planted Cheats". The first pair's report is `2026-12-03-planted-cheat.md`.
 
 ## In one minute
 
