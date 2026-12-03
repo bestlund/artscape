@@ -52,7 +52,7 @@ Decided 2026-11-03 (replaces the `agents/` plan from 2026-10-22). Moved out of O
 
 - The repo is our fork https://github.com/bestlund/artscape (branch `artscape`), cloned to `C:\dev\ArtScape`. That folder is the repo root. Older notes call it `rs-sdk/`, so `rs-sdk/artscape/` in old notes means `artscape/` here.
 - All our code lives in `artscape/`. Logger, routines, agent loop and run controller go there.
-- Our docs live in `artscape/docs/`: this file, `agents.md` (prototype agent spec), `DEVLOG.md`, `SPRINT-1.md` (paused), `sessions/`, `logger/DESIGN.md`, `report-notes.md` (method notes for the paper) and `references.md` (reading list). The repo root `CLAUDE.md` is rs-sdk's bot guide; its first line imports this file.
+- Our docs live in `artscape/docs/`: this file, `agents.md` (prototype agent spec), `DEVLOG.md`, `SPRINT-1.md` (paused), `sessions/`, `logger/DESIGN.md`, `report-notes.md` (method notes for the paper), `references.md` (reading list) and `village-6-plan.md` (the six-agent village, versioned plan). The repo root `CLAUDE.md` is rs-sdk's bot guide; its first line imports this file.
 - **The fork is public.** Never put keys, passwords, `bot.env` contents or private notes into docs or code. Secrets go in gitignored `.env` files.
 - Run scripts from the repo root with the bot name, e.g. `bun artscape/chop-loop.ts testbot1`. The runner finds `bots/<name>/bot.env` itself.
 - `bots/` only holds `bot.env` files (gitignored). Engine changes outside `artscape/` are kept small and listed in `DEVLOG.md`.
