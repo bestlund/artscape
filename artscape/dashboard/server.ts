@@ -5,7 +5,7 @@
 // Each agent tile embeds the bot's own game client (its body: while the page
 // is open, the bots run in it instead of the headless client) under a status
 // bar built from the live game state (observe mode) and the run logs. The
-// 4th tile is the map plus a live feed; the command prompt sends in-game
+// last tile is the map plus a live feed; the command prompt sends in-game
 // commands through the overseer account. Local only (127.0.0.1).
 
 import fs from 'fs';
@@ -15,6 +15,7 @@ import { areaAt, loadAreas } from '../logger/areas';
 import { LiveBot, readBotEnv } from './live';
 import { LogWatcher, type FeedEntry } from './watch';
 import { Overseer } from './overseer';
+import { infoOf } from '../agent/roster';
 
 const DIR = import.meta.dir;
 const config = JSON.parse(fs.readFileSync(path.join(DIR, 'config.json'), 'utf8'));
@@ -25,7 +26,12 @@ const readAreasJson = () => JSON.parse(fs.readFileSync(AREAS_FILE, 'utf8'));
 const spots = () => readAreasJson().spots as Record<string, { x: number; z: number; level: number; label: string; area: string }>;
 const areas = loadAreas(AREAS_FILE);
 
-const agents: { name: string; label: string; role: string }[] = config.agents;
+// config.json lists the agent ids; names and roles come from the roster (one list of who is who).
+const agents: { name: string; label: string; role: string }[] = (config.agents as (string | { name: string })[]).map(x => {
+    const name = typeof x === 'string' ? x : x.name;
+    const info = infoOf(name);
+    return { name, label: info.name.charAt(0).toUpperCase() + info.name.slice(1), role: info.role };
+});
 const live = new Map(agents.map(a => [a.name, new LiveBot(a.name)]));
 const watchers = new Map(agents.map(a => [a.name, new LogWatcher(a.name, RUNS_DIR)]));
 const feed: FeedEntry[] = [];

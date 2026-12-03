@@ -19,16 +19,19 @@ Both views stay loaded: switching only changes which one lies on top, so the bot
 
 ## The tiles
 
-Each agent tile (Miner A, Miner B, the Smith):
+Each agent tile (since 3 Dec 2026 the six-agent village: Miner A–D, Smith A and Smith B):
 
 - **Header:** status orb and text (acting, thinking, waiting, idle, offline, problem), model and condition, model spend, time left in the day, and the **Watch / Control** toggle (Watch = mouse clicks can't reach the game view).
 - **Task row:** the running routine, its progress bar (ore mined, tiles walked, wait time), the routine's time limit, and the named area the bot is in.
 - **Game view:** the bot's own game client. While the control room is open, the bots run **inside it** (it replaces the headless client), so closing the window logs them out. A view that stays offline for 45 s is loaded again by itself.
 - **Side:** hitpoints, Mining, Smithing, coins; the live backpack with the real item icons; **Mind** = the last decision (intention, reason, result; hover for the beliefs and desire).
+- **Headless** (`--headless`): there is no game view, so the backpack and the panels fill the tile.
 
 Click an agent's name to show only that tile; click again to go back.
 
-The 4th tile is the village: the world map centred on the home area (pan and zoom it), the live feed (decisions, results, problems, commands), active runs, total model spend, and the **Commands** button.
+The last tile is the village: the world map centred on the home area (pan and zoom it), the live feed (decisions, results, problems, commands), active runs, total model spend, and the **Commands** button.
+
+**Layout:** up to three agents, 2 × 2. More agents, headless: two rows, with the village two tiles wide (six agents: the miners on top, the smiths and the village below). More agents with game views: rows of three, with the village as a full-width bottom row.
 
 ## Commands
 
@@ -53,7 +56,7 @@ Commands are sent as the **overseer**, a staff account (`LOCAL_STAFF_USERS` in `
 | `live.ts` | Each bot's live game state through the gateway in **observe** mode (never takes control from the agent script) |
 | `watch.ts` | Follows each agent's newest run log (last 12 hours) and keeps a summary plus the feed |
 | `overseer.ts` | The command prompt (above) |
-| `config.json` | Agents, port, map centre, overseer name and parking spot |
+| `config.json` | Which agents (ids; names and roles come from `artscape/agent/roster.ts`), port, map centre, overseer name and parking spot. `start.ts` starts a client for each listed agent |
 | `public/` | The page: `index.html`, `style.css`, `app.js`, the font |
 
 Images come from the engine: item icons (`/sprite/item/<id>-<count>.png`), skill icons and the stone textures (`/img/...`). The map is the engine's `/mapview`, opened on the home area with `?x=&z=&zoom=` (a small change in `server/webclient/src/mapview/MapView.ts`).

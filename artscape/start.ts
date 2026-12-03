@@ -13,7 +13,7 @@ import path from 'path';
 
 const ROOT = path.resolve(import.meta.dir, '..');
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'artscape', 'dashboard', 'config.json'), 'utf8'));
-const AGENTS: string[] = config.agents.map((a: any) => a.name);
+const AGENTS: string[] = config.agents.map((a: any) => (typeof a === 'string' ? a : a.name));
 const OVERSEER: string = config.overseer.name;
 const headless = process.argv.includes('--headless');
 const noWindow = process.argv.includes('--no-window') || headless;

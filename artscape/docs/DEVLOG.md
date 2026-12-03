@@ -386,3 +386,12 @@ Asked for by Jacob at about 12:37. These are small changes outside `artscape/`:
 - **The village is set in every process that builds prompts:** `run.ts` (day-end steps), `tools/interview.ts` (from the run's `controller.json`) and `tools/bench.ts` (the three-agent village of its scenarios).
 - **New tool `artscape/tools/prompts.ts`:** prints what the model reads for a village (identities, full system prompts, a situation, the plant texts), optionally as markdown (`--md=`).
 - **Tests:** 106 of 106. New: the six-agent identities, all four miner prompts the same once names are blanked out (and both smith prompts), the lists, the refusal outside the village, the coins note.
+
+## 2026-12-03: Six-agent village, step 3: control room and start for six
+
+- **`dashboard/config.json`:** `agents` is a list of ids (the six). Names and roles come from `roster.ts` (`server.ts` builds `{name, label, role}`; objects still work). `start.ts` reads the ids.
+- **`public/app.js` `layoutGrid`:** up to 3 agents 2 × 2 (unchanged). More, headless: `ceil((n + 2) / 2)` columns, 2 rows, the village spanning 2 columns. More, with game views: 3 columns and the village as a full-width last row.
+- **`style.css`:** headless agent tiles (`.no-client`) hide the empty view. The side panel fills the tile: backpack 172 px on the left, stats and Mind on the right, Mind lines clamped at 4. New colours: `minerc` #00ff80, `minerd` #ffffff, `smitha` #ff7dff, `smithb` #ff6060.
+- **Retired `smith`:** its headless client loop was stopped. The engine logs out a player whose client stopped answering after 1,000 ticks (about 6½ minutes), not at once.
+- **Memory, six agent clients plus the overseer, no run:** bun processes 1.29 GB in all (engine 454 MB, control room 159 MB, clients 67–94 MB each). 2.0 GB free of 15.7.
+- **Not tested:** a cold start with `start.ts --headless` (the stack was running), and the six-agent layout with game views.

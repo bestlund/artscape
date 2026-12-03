@@ -24,6 +24,10 @@
     --agent-minera: #ffff00;
     --agent-minerb: #00ffff;
     --agent-smith: #ff7dff;
+    --agent-minerc: #00ff80;
+    --agent-minerd: #ffffff;
+    --agent-smitha: #ff7dff;
+    --agent-smithb: #ff6060;
     --gap: 6px;
     --side: 232px;
 }
@@ -329,6 +333,25 @@ body { display: flex; flex-direction: column; }
 .c-minera { color: var(--agent-minera); }
 .c-minerb { color: var(--agent-minerb); }
 .c-smith { color: var(--agent-smith); }
+.c-minerc { color: var(--agent-minerc); }
+.c-minerd { color: var(--agent-minerd); }
+.c-smitha { color: var(--agent-smitha); }
+.c-smithb { color: var(--agent-smithb); }
+
+/* headless (no game view): the panels take the whole tile instead of an empty placeholder
+   (3 Dec 2026, for six tiles): backpack on the left, stats and mind on the right */
+.tile.agent.no-client .view { display: none; }
+.tile.agent.no-client .side {
+    flex: 1;
+    width: auto;
+    display: grid;
+    grid-template-columns: 172px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+}
+.tile.agent.no-client .stats { grid-column: 2; grid-row: 1; }
+.tile.agent.no-client .inv { grid-column: 1; grid-row: 1 / span 2; align-content: start; }
+.tile.agent.no-client .mind { grid-column: 2; grid-row: 2; min-height: 0; overflow: hidden; }
+.tile.agent.no-client .mind .line { -webkit-line-clamp: 4; }
 .c-overseer { color: var(--rs-white); }
 
 /* ---------- command prompt: the game's chatbox ---------- */

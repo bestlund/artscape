@@ -25,7 +25,7 @@ const HELP = [
     '::<command>  any in-game command, e.g. ::speed 200',
     'tp <bot> <spot>  e.g. tp minera mine (spots: see the map)',
     'tp <bot> <x> <z>  move a bot to a tile',
-    'give <bot> <item> [amount]  e.g. give smith coins 300',
+    'give <bot> <item> [amount]  e.g. give smitha coins 300',
     'note <text>  log a note into the active runs',
 ];
 

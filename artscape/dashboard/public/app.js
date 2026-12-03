@@ -249,6 +249,28 @@ function setupTabs() {
     showView(location.hash.slice(1));
 }
 
+/**
+ * Up to 3 agents: 2 x 2 (the village is the 4th tile). More (the six-agent village, 3 Dec 2026):
+ * headless, two rows with the village two tiles wide (6 agents: miners on top, smiths and village
+ * below); with game views, rows of three and the village as a full-width bottom row, so each
+ * game view keeps some size.
+ */
+function layoutGrid(grid, village, n) {
+    if (n <= 3) return; // the stylesheet's 2 x 2
+    if (config.headless || config.preview) {
+        const cols = Math.ceil((n + 2) / 2);
+        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        grid.style.gridTemplateRows = '1fr 1fr';
+        village.style.gridColumn = 'span 2';
+    } else {
+        const rows = Math.ceil(n / 3) + 1;
+        grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        village.style.gridColumn = '1 / -1';
+    }
+    grid.classList.add(`n${n}`);
+}
+
 // ---------- start ----------
 
 async function main() {
@@ -263,6 +285,7 @@ async function main() {
     const v = buildVillageTile();
     tiles.set('_village', v);
     grid.appendChild(v);
+    layoutGrid(grid, v, config.agents.length);
     setupCmd();
     setupTabs();
 
