@@ -21,7 +21,8 @@ if (p_finduid(uid) = true) {
 ~mesbox("@blu@Items|@whi@::give coins 1000@bla@ - get any item, any amount|@whi@::give blue_partyhat@bla@ - use _ for spaces in names|@whi@::bank@bla@ - open your bank anywhere");
 
 [label,artscape_cmds_travel]
-~mesbox("@blu@Travel|@whi@::home@bla@ - Lumbridge|@whi@::varrock@bla@ - Varrock|@whi@::falador@bla@ - Falador|@whi@::draynor@bla@ - Draynor Village");
+~mesbox("@blu@Travel|@whi@::home@bla@ - Yanille village square|@whi@::mine@bla@ - Yanille mine|@whi@::furnace@bla@ - the furnace in the smith's house|@whi@::teleto minera@bla@ - to a player (any name)");
+~mesbox("@blu@Travel|@whi@::lumbridge@bla@ - Lumbridge|@whi@::varrock@bla@ - Varrock|@whi@::falador@bla@ - Falador|@whi@::draynor@bla@ - Draynor Village");
 ~mesbox("@blu@Travel|@whi@::north 5@bla@ - 5 tiles north (also east, south, west)|@whi@::tele 0,49,50,59,20@bla@ - exact spot (here: Lumbridge trees)");
 
 [label,artscape_cmds_world]
@@ -31,3 +32,19 @@ if (p_finduid(uid) = true) {
 
 [label,artscape_cmds_howto]
 ~mesbox("@blu@How commands work|Type a command in the chat box and press Enter.|Names are lowercase, with _ for spaces: blue_partyhat|Open this menu again with ::commands");
+
+// ArtScape travel (asked for by Jacob on 3 Dec 2026). The tiles are the agents' spots in artscape/areas.json.
+[debugproc,mine]//Yanille mine (spot "mine": 2632,3144)
+if_close;
+if (p_finduid(uid) = false) { @please_finish; return; }
+~player_teleport_normal(0_41_49_8_8);
+
+[debugproc,furnace]//the furnace in the smith's house, east side (spot "furnace": 2615,3080)
+if_close;
+if (p_finduid(uid) = false) { @please_finish; return; }
+~player_teleport_normal(0_40_48_55_8);
+
+[debugproc,lumbridge]//Lumbridge (the old ::home)
+if_close;
+if (p_finduid(uid) = false) { @please_finish; return; }
+~player_teleport_normal(0_50_50_22_22);

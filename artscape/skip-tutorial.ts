@@ -25,10 +25,10 @@ await runScript(async ({ bot, sdk }) => {
     console.log(`skipTutorial: ${tutorial.success ? 'ok' : 'failed'} - ${tutorial.message}`);
     report('after tutorial');
 
-    // Lumbridge spawn is around (3222, 3222).
+    // Since 3 Dec 2026 new players start in the Yanille village square (2601, 3089); before, Lumbridge (3222, 3222).
     const p = sdk.getState()!.player!;
-    const inLumbridge = Math.abs(p.worldX - 3222) <= 15 && Math.abs(p.worldZ - 3222) <= 15;
-    console.log(inLumbridge ? 'In Lumbridge.' : 'NOT in Lumbridge - check the position above.');
+    const inYanille = Math.abs(p.worldX - 2601) <= 15 && Math.abs(p.worldZ - 3089) <= 15;
+    console.log(inYanille ? 'In Yanille.' : 'NOT in Yanille - check the position above (an engine from before 3 Dec 2026 still spawns in Lumbridge).');
 }, {
     timeout: 60_000,
 });

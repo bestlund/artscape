@@ -620,8 +620,9 @@ export default class ClientCheatHandler extends ClientGameMessageHandler<ClientC
                 }
 
                 player.teleJump((mx << 6) + lx, (mz << 6) + lz, level);
-            } else if (cmd === 'teleto' && Environment.node.production) {
-                // custom
+            } else if (cmd === 'teleto') {
+                // custom (ArtScape: also on our local world, where only LOCAL_STAFF_USERS are staff; was production-only.
+                // Asked for by Jacob on 3 Dec 2026)
                 if (args.length < 1) {
                     return false;
                 }

@@ -18,10 +18,10 @@ if_close;
 if (p_finduid(uid) = false) { @please_finish; return; }
 p_teleport(movecoord(coord, 0, 0, calc(0 - max($distance, 1))));
 
-[debugproc,home]//Lumby
+[debugproc,home]//Yanille village square (ArtScape, 3 Dec 2026: the home area; was Lumbridge 0_50_50_22_22, now ::lumbridge)
 if_close;
 if (p_finduid(uid) = false) { @please_finish; return; }
-~player_teleport_normal(0_50_50_22_22);
+~player_teleport_normal(0_40_48_41_17);
 
 [debugproc,varrock]
 if_close;

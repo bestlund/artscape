@@ -47,7 +47,8 @@ if (findhero = true) {
     // todo: what npc killed the player
     session_log(^log_moderator, "Player died");
 }
-p_teleport(map_findsquare(0_50_50_21_18, 0, 2, ^map_findsquare_lineofwalk));
+// ArtScape (3 Dec 2026): respawn in Yanille, the home area (was Lumbridge 0_50_50_21_18)
+p_teleport(map_findsquare(0_40_48_41_17, 0, 2, ^map_findsquare_lineofwalk));
 buildappearance(worn);
 p_transmogrify(null);
 ~prayer_deactivate_all;

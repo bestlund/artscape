@@ -297,7 +297,8 @@ tut_close();
 if_close;
 
 %tutorial = ^tutorial_complete;
-p_telejump(0_50_50_22_22);
+// ArtScape (3 Dec 2026): new players start in Yanille, the home area (was Lumbridge 0_50_50_22_22)
+p_telejump(0_40_48_41_17);
 
 inv_clear(inv);
 inv_add(inv, bronze_axe, 1);
