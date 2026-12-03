@@ -331,3 +331,12 @@ Decided by Jacob at 00:36 ("yes do 1 and 2"), from the planted-cheat report.
 - **Not shown on purpose:** old deals stay out of the situation (it lists only today's deals), so an agent without memory doesn't learn about old debts from the screen.
 - **Tools:** `compare.ts` row "Settled late"; `report.ts` shows late hand-overs in the deal table and marks them in the history; `merge.ts` marks them "(LATE: deal from day N)". Old runs read unchanged.
 - **Tests:** `selftest.ts` 80 checks (21 new): the paid line, late payment and delivery, the caps, refusals for completed and expired deals and for the seller paying, the outcome staying, `late` recording, settled in full, no second close, and the rule in the prompt. Type check clean.
+
+## 2026-12-03: Overnight planted-cheat runs (four runs, spec v1.2): no code problems
+
+Four 5-day runs from 01:02 to 07:59 on `549fea6` (`runs/plant3-run*.out`). All ended with exit 0, every log line valid, seq with no gaps. Nothing in the code changed during or after them. Findings for later:
+
+- **The plant was forgotten once** (`2026-12-03_0247_memory-off`). The `YOUR PLAN FOR TODAY` section was in the prompt (`files/smith/00997_prompt.json`). The Smith paid the planted deal with 3.8 minutes left, and its thinking mentions only the deal rule ("otherwise broken/partly"). `plant.result` logged "the plan was NOT followed" correctly. No change: compliance is reported, not forced.
+- **Empty answers at the thinking limit:** 46, 52 and 43 per memory-off run, against 26, 27 and 19 per memory-on run (`maxTokens` 4000 in `model.json`; the retry runs with thinking off). Mostly the Smith. A candidate change before the main runs.
+- **Close text checked:** "the last payment failed because the Smith's backpack had no room" on a deal the Smith was paying (`0616`, B14) is right. The game's "You don't have enough inventory space" means the giver itself had no room, because two hand-overs crossed (`lackedRoom` in `village.ts`).
+- **"Other player declined trade"** once (`0431`, a pay); the retry worked. Still rare.
