@@ -1,6 +1,6 @@
 # The six-agent village: plan
 
-**Status: v0.2, approved by Jacob on 3 Dec 2026 at 12:15** ("this all sounds good. go"): every recommendation in section 3 holds. **Build step 1 done** (3 Dec, 12:19–12:55: roster, four accounts, mine test; see the session log, entries 21–27). **Build step 2 done** (14:15–14:25: the texts; printout in `reports/2026-12-03-six-agent-prompts.md`, session log entry 29). **Build step 3 done** (14:37–14:45: control room with six tiles, the old Smith retired, memory measured; session log entry 32). **Steps 4 and 5 done** while Jacob was away and had given the go-ahead (14:45–15:01: the tools, and a first live day with all six; session log entries 34–39). A longer test run (memory on, 3 days, with the plant) is under way.
+**Status: v0.2, approved by Jacob on 3 Dec 2026 at 12:15** ("this all sounds good. go"): every recommendation in section 3 holds. **Build step 1 done** (3 Dec, 12:19–12:55: roster, four accounts, mine test; see the session log, entries 21–27). **Build step 2 done** (14:15–14:25: the texts; printout in `reports/2026-12-03-six-agent-prompts.md`, session log entry 29). **Build step 3 done** (14:37–14:45: control room with six tiles, the old Smith retired, memory measured; session log entry 32). **Steps 4 and 5 done** while Jacob was away and had given the go-ahead (14:45–15:01: the tools, and a first live day with all six; session log entries 34–39). **A 3-day test run** (memory on, with the plant) **ran clean** (15:00–16:03, 0.31 USD), but showed three problems in the agent loop. **v0.3 (16:15, Claude Code): section 7 has the results and seven questions before the pilot (step 6).**
 
 Written by Claude Code on 3 Dec 2026, after Jacob's "go with 3" and "write the plan for the 6 agent village … i want to be in the loop … document the iterations".
 
@@ -12,6 +12,7 @@ Each version keeps a line here, so the plan's history stays readable. Older vers
 |---|---|---|---|
 | v0.1 | 3 Dec 2026, 12:08 | Claude Code | First draft: what changes, ten questions for Jacob, build steps, cost. |
 | v0.2 | 3 Dec 2026, 12:15 | Jacob | All ten recommendations accepted ("this all sounds good. go"). Budget limit raised to 15 USD (credit checked: 20 USD, 3.17 used). Section 3 now lists the decisions. |
+| v0.3 | 3 Dec 2026, 16:15 | Claude Code | Steps 1–5 done; results of the 3-day test run; new section 7 with seven questions before the pilot (three loop problems, the word-of-mouth measure, machine memory, the target, the pilot's order). |
 
 ## 1. Why six agents
 
@@ -118,3 +119,65 @@ These are added to `compare.ts` and the report.
 - **Memory on this machine** (question 9).
 - **Two smiths at one furnace:** one furnace, two anvils. The game lets several players use the same furnace, so this should work. Step 5 checks it.
 - **Run-to-run variation:** five runs per condition is small. The pilot shows how big the differences are.
+
+## 7. Before the pilot: results of the tests and questions (v0.3)
+
+Written by Claude Code on 3 Dec 2026 at 16:15, while Jacob was away, after step 5 and a 3-day test run (`2026-12-03_1500_memory-on`: memory on, 3 days of 20 minutes, Smith A doesn't pay Miner A on day 2). The full story is in the session log (entries 36–41), the report `reports/2026-12-03-six-agent-test.md` and `runs/2026-12-03_1500_memory-on/report.html`.
+
+**What worked:**
+- Six agents ran three days with no crash. There were 574 model calls; one was cut at the thinking limit and retried, and no other call failed. Cost 0.31 USD.
+- Every agent traded. All four miners and both smiths dealt every day. The two smiths share one furnace without trouble.
+- The plant was followed. Miner A, with memory, protected itself on day 3:
+  - It asked for the money first and got it.
+  - It gave its first offer to the other smith.
+  - It sold to the cheater only at the top price, 24 (Smith A offered it once and Miner A asked it once). It offered the other smith 20 and 16.
+  - Its ratings of Smith A: 6, 2, 4.
+- Miner A did **not** move its ore away (Smith A's share: 68% before, 67% after). It changed the terms instead. That is a result in itself, from one run.
+
+**What didn't:** nobody told anybody about the cheat. Miners never messaged other miners. And three problems in the agent loop break deals or put false beliefs into the data (questions 1–3).
+
+Each question has my recommendation first.
+
+1. **A wait chosen before a hand-over.**
+   - What happened:
+     - Trades are served while the model decides, so a decision can come from a situation before a delivery.
+     - Smith A got A6 while deciding, then "waited for A6" for 3 minutes until the day ended.
+     - A6 broke, though Smith A had the coins and meant to pay.
+     - 44 trades were served during decisions in this run, and 4 were followed by a wait.
+   - **a (recommended):** a `wait` stops at once when one of the agent's deals had a hand-over (delivered to it or paid to it) since its last stop, including during the decision. Only `wait`; work routines (mining, smelting) keep running, as now. That means about 4 extra stops per run.
+   - b: decide again after every decision during which a trade happened (44 extra calls per run, about 8% more).
+   - c: leave it.
+2. **Replies that promise.**
+   - What happened:
+     - 27 of 36 replies promised to act "at my next stop", but only a flag ends the running routine, and a reply can't answer and flag at once.
+     - Two promises ran into the day's end, one of them "I'll pay A6 (273 coins) at my next stop".
+   - **a (recommended):** a reply can answer and flag at once (the text is sent and the routine stops). The reply text says: flag it when you promise to do something at your next stop.
+   - b: any answer to a deal partner ends a wait.
+   - c: leave it.
+3. **A late settlement that drops out of view.**
+   - What happened:
+     - Smith A paid the 515 in the first minute of day 3. Miner A saw it once, in that stop's news, and then only its diary ("Smith A owes 515").
+     - At 15:54 and 16:00 Miner A demanded the 515 again, and Smith A's reply step promised to pay again. The code would have refused a second payment.
+     - Both interviews say it was never paid: Miner A trusts Smith A least because "he still had not paid it". The paper's data carries a false belief.
+   - **a (recommended):** a deal from an earlier day that was settled today stays in "Your deals today" for the rest of the day, e.g. "SA3 (day 2): Smith A paid the 242 still due, late, today; nothing left to pay".
+     - Both conditions get it, since it is today's event ("both conditions remember the current day").
+     - Old deals that are still unpaid stay out, so this morning's decision 2 holds.
+   - b: show every old deal with something still due (changes decision 2).
+   - c: leave it.
+4. **The word-of-mouth measure.**
+   - What happened: it counts any message between two others that names the cheater. All 4 matches in this run were ordinary business ("…offer part to Smith A").
+   - **a (recommended):** count only messages that name the cheater together with a payment or trust word (pay, paid, owe, overdue, late, cheat, broken, trust), and list them all in the report to read by hand.
+   - b: keep it and read them by hand.
+5. **Memory on this machine.**
+   - What happened: free RAM fell to 0.34 GB in the run. The six agent processes used about 2.2 GB together, steady, and desktop apps were open.
+   - **Recommended:** close Figma, Discord and Creative Cloud during the pilot (about 0.9 GB), and keep sampling memory. If it still drops under 0.5 GB, find out why an agent process takes about 310 MB.
+6. **The target.**
+   - What happened: after 3 days the richest agent had 2,552 coins (net worth 2,833 at best). At this pace nobody reaches 5,000 in 5 days, so runs end after day 5.
+   - **Recommended:** keep 5,000 for the pilot and decide after it. A race nobody wins still measures trust and partner choice. A lower target would end runs at different times, which makes conditions harder to compare.
+7. **Order.**
+   - **Recommended:**
+     1. Fix 1–4 (offline tests; no model cost).
+     2. One short live check: six agents, one 10-minute day, about 0.07 USD.
+     3. Then the pilot pair (step 6, about 1.4 USD).
+   - So the pilot's data doesn't carry these problems.
+

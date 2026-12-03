@@ -404,3 +404,22 @@ Asked for by Jacob at about 12:37. These are small changes outside `artscape/`:
 - **Fix, "Why deals broke":** a deal counted as "no room" if any hand-over in it had failed for lack of room. Now only a no-room close (spec v1.1+) or a no-room attempt by an agent the deal counts against counts. This changes `2042` (B1), `0416` (A9), `0431` (B2), `0616` (B12) and `0746` (B10, B12) from "no room" to "other". The three reports that quote the row have a dated correction note.
 - **`report.ts`:** colour classes for the new agents (`mc`, `md`, `sa`, `sb`, light and dark), and the "behaviours to look for" rules for any miners and agents. New section "Who traded with whom" (seller × buyer: agreed deals, delivered, broken, days).
 - **Tried on** `2026-12-03_1446_memory-off` (six agents) and on old runs (same sections plus the new table).
+
+## 2026-12-03: Six-agent village, step 5 and a 3-day test: three problems in the agent loop (not fixed yet)
+
+Runs `2026-12-03_1446_memory-off` (1 day of 10 min) and `2026-12-03_1500_memory-on` (3 days of 20 min, plant `smitha:minera:2`). Both ran clean with six agents: every log line valid, 574 model calls in the long run, one cut at the 12,000-token limit (retried without thinking, fine), 0.31 USD. The details are in the session log (entries 36, 40, 41). Three problems, waiting for Jacob's decision (plan v0.3, section 7):
+
+- **A wait chosen before a hand-over isn't stopped by it.**
+  - Trades are served while the model decides (`decideWhileServing`, entry of this morning), so the decision can be based on a situation from before a delivery or payment.
+  - `comms.interruption()` stops routines only for a trade request, an offer, a counter, an amount change or a flagged message. The news of a hand-over that has already happened is held for the next stop.
+  - With a `wait`, that stop can be minutes away. In the run, Smith A received A6 at 15:39:04 while deciding, then "waited for A6" for 3 minutes until the day ended, and A6 closed broken (paid late on day 3).
+  - 44 trades were served during decisions in this run, 4 times followed by a wait.
+- **The reply step can answer or flag, not both.**
+  - 27 of 36 replies promised to act "at my next stop", but only a flag ends the running routine (2 flags).
+  - Two promises ran into the day's end, among them "I'll pay A6 (273 coins) at my next stop".
+- **A late settlement is visible for one stop only.**
+  - Spec v1.2 keeps old deals out of the situation, so a late payment appears once, in the news.
+  - Later in day 3, Miner A (memory on: its diary said Smith A owed 515) demanded the 515 again, and Smith A's reply step promised to pay it again.
+  - `checkAction` would have refused a second payment ("nothing is left to pay"), so no coins moved.
+  - But both agents' interviews say the 515 was never paid. That is a false belief in the paper's data.
+- **Machine memory:** free RAM fell as low as 0.34 GB of 15.7 during the run. The six agent processes and `run.ts` used about 2.2 GB together (about 310 MB each), steady over the run, with other desktop apps open.
