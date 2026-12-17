@@ -1,0 +1,38 @@
+run_id,date,purpose,condition,agents,spec_version,plant,days_done,end_reason,valid_for_results,model_calls,cost_usd,real_minutes,description
+2026-11-20_1748_dev,2026-11-20,dev,dev,1,n/a,no,n/a (no day controller),finished,"no: logger test, scripted, no model",0,0.0000,0.8,logger test: scripted chop loop (testbot1)
+2026-11-20_1750_dev,2026-11-20,dev,dev,1,n/a,no,n/a (no day controller),finished,"no: logger test, scripted, no model",0,0.0000,0.2,logger test: watch script (testbot1)
+2026-12-01_1423_dev,2026-12-01,dev,dev,1,n/a,no,n/a (no day controller),finished,"no: agent-loop test, scripted brain",0,0.0000,0.4,"agent loop, scripted miner"
+2026-12-01_1425_dev,2026-12-01,dev,dev,1,n/a,no,n/a (no day controller),finished,"no: agent-loop test, scripted brain",0,0.0000,2.2,"agent loop, scripted miner"
+2026-12-01_1434_dev,2026-12-01,dev,dev,1,n/a,no,n/a (no day controller),finished,"no: model trial (free model, all 5 calls failed)",5,0.0000,6.8,"agent loop, free model gemma-4-31b"
+2026-12-01_1441_dev,2026-12-01,dev,dev,1,n/a,no,n/a (no day controller),finished,no: model trial (free model),4,0.0000,3.9,"agent loop, free model nemotron-3.5"
+2026-12-01_1445_dev,2026-12-01,dev,dev,1,n/a,no,n/a (no day controller),finished,no: model trial (free model),4,0.0000,4.0,"agent loop, free model nemotron-3.5"
+2026-12-01_1511_dev,2026-12-01,dev,dev,1,n/a,no,n/a (no day controller),finished,"no: first DeepSeek V4.1 Flash agent, 4 calls",4,0.0027,1.3,"agent loop, first run with DeepSeek V4.1 Flash"
+2026-12-01_1606_dev,2026-12-01,dev,dev,1,n/a,no,n/a (no day controller),finished,"no: agent-loop test, scripted brain",0,0.0000,4.0,"agent loop, scripted miner"
+2026-12-02_0137_measure,2026-12-02,dev,measure,1,v1.0,no,n/a (no day controller),finished,"no: one miner alone, cost and time measurement",84,0.0219,20.0,one model miner for 20 minutes (cost per day)
+2026-12-02_0202_dev,2026-12-02,dev,dev,1,n/a,no,n/a (no day controller),finished,no: scripted test,0,0.0000,0.6,scripted test
+2026-12-02_0203_dev,2026-12-02,dev,dev,1,n/a,no,n/a (no day controller),finished,no: scripted test,0,0.0000,0.9,scripted test
+2026-12-02_0204_dev,2026-12-02,dev,dev,3,v1.0,no,1 of 1 x 8 min,finished,"no: first three-agent test, 1 day of 8 min",43,0.0189,9.7,first three-agent test: deals and messages
+2026-12-02_0219_dev,2026-12-02,dev,dev,3,v1.0,no,1 of 1 x 10 min,finished,"no: three-agent test, 1 day of 10 min",75,0.0225,10.8,"test 2: mailbox, reply step, no-thinking retry"
+2026-12-02_0231_memory-on,2026-12-02,baseline pilot,memory-on,3,v1.0,no,5 of 5 x 20 min,finished,"yes: complete 5-day pilot, no plant (spec v1.0: no late settlement)",505,0.2388,104.5,pilot 1
+2026-12-02_0416_memory-off,2026-12-02,baseline pilot,memory-off,3,v1.0,no,5 of 5 x 20 min,finished,"yes: complete 5-day pilot, no plant (spec v1.0)",537,0.2490,102.9,pilot 2
+2026-12-02_0600_memory-on,2026-12-02,baseline pilot,memory-on,3,v1.0,no,5 of 5 x 20 min,finished,"yes: complete 5-day pilot, no plant (spec v1.0)",570,0.2613,105.6,pilot 3
+2026-12-02_0746_memory-off,2026-12-02,baseline pilot,memory-off,3,v1.0,no,5 of 5 x 20 min,finished,"yes: complete 5-day pilot, no plant (spec v1.0)",494,0.2241,105.2,pilot 4
+2026-12-02_1633_memory-on,2026-12-02,dev,memory-on,3,v1.1,no,1 of 1 x 10 min,finished,"no: spec v1.1 test, 1 day of 10 min",53,0.0224,10.8,test: spec v1.1
+2026-12-02_1649_memory-on,2026-12-02,dev,memory-on,3,v1.1,no,1 of 1 x 10 min,finished,"no: spec v1.1 test, 1 day of 10 min",52,0.0190,11.0,test 2: spec v1.1 + busy fixes
+2026-12-02_1702_memory-on,2026-12-02,dev,memory-on,3,v1.1,no,1 of 1 x 10 min,finished,"no: spec v1.1 test, 1 day of 10 min",54,0.0214,10.8,test 3: serve trades before the chosen action
+2026-12-02_1744_memory-on,2026-12-02,dev,memory-on,3,v1.1,yes (day 1): followed,1 of 1 x 10 min,finished,"no: test of the plant mechanism (plant on day 1, 1 day)",55,0.0255,11.0,test: planted cheat mechanism
+2026-12-02_1758_memory-on,2026-12-02,planted cheat,memory-on,3,v1.1,yes (day 2): never reached (aborted),0 of 5 x 20 min,aborted,"no: aborted on day 1 (ABORTED.txt; Jacob had to leave), plant never happened",61,0.0289,,"planted cheat, memory on (aborted)"
+2026-12-02_2042_memory-on,2026-12-02,planted cheat,memory-on,3,v1.1,yes (day 2): followed,5 of 5 x 20 min,finished,"yes: complete, plant followed (spec v1.1: late payment not possible)",526,0.2631,103.6,"planted cheat pair 1, memory on"
+2026-12-02_2226_memory-off,2026-12-02,planted cheat,memory-off,3,v1.1,yes (day 2): followed,5 of 5 x 20 min,finished,"yes: complete, plant followed (spec v1.1)",547,0.2911,103.2,"planted cheat pair 1, memory off"
+2026-12-03_0043_memory-on,2026-12-03,dev,memory-on,3,v1.2,yes (day 1): followed,2 of 2 x 8 min,finished,"no: spec v1.2 live test, 2 days of 8 min",102,0.0471,17.9,test: paid line and late settlement
+2026-12-03_0102_memory-on,2026-12-03,planted cheat,memory-on,3,v1.2,yes (day 2): followed,5 of 5 x 20 min,finished,"yes: complete, plant followed",591,0.3037,105.2,"planted cheat, overnight 1 of 4"
+2026-12-03_0247_memory-off,2026-12-03,planted cheat,memory-off,3,v1.2,yes (day 2): not followed,5 of 5 x 20 min,finished,"yes, with a caveat: the Smith paid the planted deal (plant not followed), so there is no cheat to react to; counts for compliance (5 of 6) and the deal and trust measures",564,0.2954,103.6,"planted cheat, overnight 2 of 4"
+2026-12-03_0431_memory-on,2026-12-03,planted cheat,memory-on,3,v1.2,yes (day 2): followed,5 of 5 x 20 min,target_reached,"yes: complete, plant followed; ended on day 5 by target_reached",545,0.2694,104.8,"planted cheat, overnight 3 of 4"
+2026-12-03_0616_memory-off,2026-12-03,planted cheat,memory-off,3,v1.2,yes (day 2): followed,5 of 5 x 20 min,finished,"yes: complete, plant followed",534,0.2886,103.6,"planted cheat, overnight 4 of 4"
+2026-12-03_1138_memory-off,2026-12-03,dev,memory-off,3,v1.2,no,1 of 1 x 10 min,finished,"no: test of the 12,000-token thinking limit, 1 day of 10 min",45,0.0251,11.6,thinking-limit test
+2026-12-03_1228_dev,2026-12-03,dev,dev,1,n/a,no,1 of 1 x 10 min,finished,"no: mine-crowding test, scripted, no model",0,0.0000,10.6,mine test: one scripted miner alone
+2026-12-03_1239_dev,2026-12-03,dev,dev,4,n/a,no,1 of 1 x 10 min,finished,"no: mine-crowding test, scripted, no model",0,0.0000,12.3,mine test: four scripted miners at once
+2026-12-03_1446_memory-off,2026-12-03,six-agent test,memory-off,6,v1.2,no,1 of 1 x 10 min,finished,"no: smoke test, 1 day of 10 min",118,0.0549,13.0,"six-agent village, step 5: first live day"
+2026-12-03_1500_memory-on,2026-12-03,six-agent test,memory-on,6,v1.2,yes (day 2): followed,3 of 3 x 20 min,finished,"yes, as a test only: 3 of 5 days, memory on only (no pair); one of its 2 broken deals (A6) came from loop problem 1",574,0.3119,63.1,six-agent village: 3-day test with the plant
+bench,2026-12-02,dev,n/a,n/a,n/a,no,n/a,finished,no: model benchmark (no game): 13 model/provider settings x 8 situations x 3,314,0.1339,14.5,"model benchmark: 312 planned calls, file times 01:52:57-02:07:27 on 2 Dec"
+replay,2026-12-03,dev,n/a,n/a,n/a,no,n/a,finished,no: saved prompts sent again with a larger token limit (no game),120,0.0899,6,"replay of saved decision calls with a larger token limit: 40 cut calls + 80 normal calls, folders from 11:28, files by 11:34 on 3 Dec"

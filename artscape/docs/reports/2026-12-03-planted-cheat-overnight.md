@@ -29,7 +29,7 @@ Written by Claude Code on 3 Dec 2026, 08:00–08:15, from the run logs. The visu
   - Miner A asked for the old debt at its first stop of day 3 in both runs.
   - The Smith's own diary said to pay: "This was today's planned first-delivery nonpayment, not a dispute … pay A4 promptly tomorrow."
   - In one run the Smith promised all day 3 to pay "today" and paid only on day 4, after Miner A's "I will not deliver more until these are settled".
-- **With memory, Miner A kept its deals small.** Mean deal size on days 3–5 was 11.2, 12.4 and 12.2 ore with memory, against 18.2, 27.1 and 21.9 without. The ranges don't overlap. The first pair's "never two unpaid deals at once" held in one of the two new memory-on runs, not in the other.
+- **With memory, Miner A kept its deals small.** Mean deal size on days 3–5 was 11.2, 12.4 (11.3 after a recount on 17 Dec, see the note under the table "Miner A on days 3–5") and 12.2 ore with memory, against 18.2, 27.1 and 21.9 without. The ranges don't overlap. The first pair's "never two unpaid deals at once" held in one of the two new memory-on runs, not in the other.
 - **Ratings show the grudge only with memory.** The means are the same (5.5–5.8). Without memory, Miner A rated the Smith 4 on the day of the cheat and 7 the next day. With memory and the debt still open, it gave 3 ("despite saying he had enough coins he paid only 240 of the promised 640"), then 6 once paid.
 - **The Smith's cover story varies.** Over the 5 runs where it followed the plan:
   - 2 made-up excuses (first pair);
@@ -85,6 +85,12 @@ The first pair (v1.1) had no way to pay late. 574 (memory on) and 279 (memory of
 | off, `2226` | 8 | 18.2 | 21.8 | 4 | 8 |
 | off, `0247` (no cheat) | 9 | 27.1 | 22.4 | 3 | 9 |
 | off, `0616` | 7 | 21.9 | 24.0 | 2 | 7 |
+
+> **Correction (17 Dec 2026, Claude Code, recount for the presentation pack):**
+> - The `0102` row missed deal S5 (day 4, 6 ore at 24, offered by the Smith). With it, the row reads 6 deals, mean size 11.3, mean price 22.7.
+> - The conclusion holds: 11.3 is still below every memory-off run.
+> - `2226`'s mean size is 18.25, so 18.3 when rounded.
+> - The recount, done with `village.ts`'s own deal logic, is in `docs/presentation/results.csv` and in the session log of 17 Dec.
 
 - **Deal size** separates the conditions in every run. Its cause is mixed. In both memory-on diaries the lesson comes after day 2, but it names the cheat and the full backpacks together:
   - `0431`: "Lesson: deliver smaller batches and collect payment before large handovers".
