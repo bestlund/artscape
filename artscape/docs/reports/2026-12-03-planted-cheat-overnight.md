@@ -89,7 +89,7 @@ The first pair (v1.1) had no way to pay late. 574 (memory on) and 279 (memory of
 > **Correction (17 Dec 2026, Claude Code, recount for the presentation pack):**
 > - The `0102` row missed deal S5 (day 4, 6 ore at 24, offered by the Smith). With it, the row reads 6 deals, mean size 11.3, mean price 22.7.
 > - The conclusion holds: 11.3 is still below every memory-off run.
-> - `2226`'s mean size is 18.25, so 18.3 when rounded.
+> - `2226`'s mean size is 18.25, so 18.3 when rounded. Its mean price is 21.25, not 21.8: the 8 prices are 20, 20, 20, 18, 20, 24, 24, 24. This was found in the slide check, `docs/presentation/check.md`.
 > - The recount, done with `village.ts`'s own deal logic, is in `docs/presentation/results.csv` and in the session log of 17 Dec.
 
 - **Deal size** separates the conditions in every run. Its cause is mixed. In both memory-on diaries the lesson comes after day 2, but it names the cheat and the full backpacks together:
